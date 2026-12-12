@@ -2,6 +2,16 @@
 
 Cuaderno web interactivo para practicar conciencia fonológica en niñas y niños de 4 a 9 años con dislexia. Desarrollado para el **Hackathon AWS x Código Facilito (Reto 4: Videojuegos)**.
 
+## Vista previa (Mobile-First)
+
+| Portada editorial | Compañeros en SVG | Sendero de lectura | Tren de sílabas |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/portada-mobile.png" width="210" alt="Portada mobile-first de LetraAmiga" /> | <img src="docs/screenshots/companeros-mobile.png" width="210" alt="Selector de compañeros ilustrados en SVG" /> | <img src="docs/screenshots/sendero-mobile.png" width="210" alt="Sendero de lectura con estaciones fonológicas" /> | <img src="docs/screenshots/tren-silabas-mobile.png" width="210" alt="Minijuego Tren de Sílabas con vagones SVG" /> |
+
+| Vestidor acoplado (Bacon) | Dossier para familia y aula | Modo oscuro + espaciado dislexia |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/vestidor-bacon-mobile.png" width="210" alt="Vestidor con accesorios SVG sobre Bacon" /> | <img src="docs/screenshots/dossier-familia-mobile.png" width="210" alt="Dossier pedagógico editorial" /> | <img src="docs/screenshots/modo-oscuro-dislexia.png" width="210" alt="Modo oscuro cálido con espaciado amplio para dislexia" /> |
+
 ## Contexto
 
 Cerca del 10% de la población en edad escolar presenta dislexia, con dificultades frecuentes en conciencia fonológica, discriminación de letras simétricas (`b/d`, `p/q`) y segmentación silábica. Muchas plataformas infantiles utilizan temporizadores y sistemas de vidas que elevan la ansiedad frente al error.
@@ -19,11 +29,12 @@ Cerca del 10% de la población en edad escolar presenta dislexia, con dificultad
 
 ```text
 .
-├── index.html      # Marcado semántico mobile-first, <dialog> y <details>
-├── styles.css      # Sistema visual editorial, temas y container queries
-├── svgs.js         # Personajes, accesorios, iconos y pictogramas SVG
-├── data.js         # Banco de 20 retos fonológicos y datos de prueba
-├── app.js          # Estado, síntesis de voz, navegación y dossier
+├── index.html          # Marcado semántico mobile-first, <dialog> y <details>
+├── styles.css          # Sistema visual editorial, temas y container queries
+├── svgs.js             # Personajes, accesorios, iconos y pictogramas SVG
+├── data.js             # Banco de 20 retos fonológicos y datos de prueba
+├── app.js              # Estado, síntesis de voz, navegación y dossier
+├── docs/screenshots/   # Capturas móviles del diseño
 └── README.md
 ```
 
