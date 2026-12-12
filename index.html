@@ -2,287 +2,472 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LetraAmiga — Juego Inclusivo para Dislexia (4 a 9 años)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="text-scale" content="scale" />
+  <title>LetraAmiga — Cuaderno Interactivo para Dislexia</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23F6F0E4'/%3E%3Cpath d='M6 26.5C6 24 9.5 22.5 18 24.5C26.5 22.5 30 24 30 26.5V11C30 9 26 8 18 10.5C10 8 6 9 6 11V26.5Z' fill='%23FFFDF8' stroke='%231F242D' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M18 10.5V25' stroke='%231F242D' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M18 17C18 12 21.5 7.5 26.5 7C26.5 11.8 23 16 18 17Z' fill='%232E7D60' stroke='%231F242D' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,SOFT,WONK@9..144,80,1&family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Barra superior -->
-    <header class="topbar" id="topbar">
+  <svg class="svg-defs" aria-hidden="true">
+    <filter id="paper-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch" result="noise" />
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.028 0" />
+    </filter>
+  </svg>
+  <div class="paper-texture" aria-hidden="true">
+    <svg width="100%" height="100%" aria-hidden="true">
+      <rect width="100%" height="100%" filter="url(#paper-grain)" />
+    </svg>
+  </div>
+
+  <div class="app-frame">
+    <header class="topbar no-print" id="topbar">
+      <a href="#main-content" class="skip-link visually-hidden">Saltar al contenido</a>
+
       <div class="topbar-left">
-        <button class="btn-icon hidden" id="btn-back" aria-label="Volver">←</button>
-        <span class="brand">🌱 LetraAmiga</span>
+        <button type="button" class="btn-icon" id="btn-back" aria-label="Volver" hidden></button>
+        <div class="brand-lockup">
+          <span class="brand-mark" id="brand-mark-slot" aria-hidden="true"></span>
+          <span class="brand-name">LetraAmiga</span>
+        </div>
       </div>
+
       <div class="topbar-right">
-        <span class="star-pill hidden" id="star-pill" title="Estrellas ganadas">⭐ <strong id="star-count">0</strong></span>
-        <button class="btn-icon hidden" id="btn-open-report" title="Reporte para papás y maestros" aria-label="Reporte para papás y maestros">📊</button>
-        <button class="btn-icon" id="btn-open-settings" title="Configuración y accesibilidad" aria-label="Configuración">⚙️</button>
+        <div class="star-counter" id="star-pill" hidden>
+          <span class="star-icon-slot" id="topbar-star-icon" aria-hidden="true"></span>
+          <span class="visually-hidden">Estrellas acumuladas:</span>
+          <strong id="star-count">0</strong>
+        </div>
+        <button
+          type="button"
+          class="btn-icon"
+          id="btn-open-settings"
+          aria-label="Configuración y accesibilidad"
+        ></button>
       </div>
     </header>
 
-    <main id="app-main">
-    <!-- VISTA 1: BIENVENIDA -->
-    <section class="view active" id="view-welcome">
-      <section class="card center-card">
-        <div class="hero-badge">Espacio seguro · Sin relojes · A tu ritmo</div>
-        <div class="hero-emoji">
-          <span aria-hidden="true">🌱</span>
-          <img id="hero-bacon-img" alt="Bacon, mascota de LetraAmiga" class="hero-bacon" />
-          <span aria-hidden="true">✨</span>
-        </div>
-        <h1>Bienvenido a LetraAmiga</h1>
-        <p class="subtitle">
-          Un lugar tranquilo para jugar con sonidos, rimas y palabras junto a tu compañero favorito.
-          Aquí no hay prisas ni errores malos: puedes escuchar las veces que quieras.
-        </p>
-        <div class="btn-row center">
-          <button class="btn btn-primary btn-lg" id="btn-start">Comenzar a jugar</button>
-          <button class="btn btn-soft" id="btn-welcome-audio">🔊 Escuchar bienvenida</button>
-        </div>
-      </section>
-    </section>
+    <main id="main-content" class="canvas-stage">
+      <section class="view view-welcome" id="view-welcome">
+        <div class="cover-layout">
+          <div class="cover-top">
+            <p class="eyebrow">Cuaderno fonológico · 4 a 9 años</p>
+            <div class="cover-illustration" id="hero-scene-slot"></div>
+            <h1 class="display-title" tabindex="-1">Juega con los sonidos a tu propio ritmo</h1>
+            <p class="lead-copy">
+              Un cuaderno vivo para explorar letras, sílabas y rimas en voz alta junto a tu compañero favorito.
+              Sin relojes ni castigos: escucha tantas veces como necesites.
+            </p>
+          </div>
 
-    <!-- VISTA 2: SELECTOR DE EDAD -->
-    <section class="view" id="view-profile">
-      <section class="card center-card">
-        <h2>¿Cuántos años tienes?</h2>
-        <p class="subtitle">Esto adapta los juegos y palabras para que sean divertidos para ti.</p>
-        <div class="choice-grid two-cols">
-          <button class="choice-card" data-age="pequenos">
-            <span class="choice-emoji">🧒</span>
-            <strong>Soy pequeño/a</strong>
-            <span class="choice-desc">4 a 6 años · Sonidos y rimas con voz</span>
-          </button>
-          <button class="choice-card" data-age="grandes">
-            <span class="choice-emoji">🧑</span>
-            <strong>Soy grande</strong>
-            <span class="choice-desc">7 a 9 años · Letras espejo y tren de sílabas</span>
-          </button>
-        </div>
-      </section>
-    </section>
-
-    <!-- VISTA 3: SELECTOR DE COMPAÑERO -->
-    <section class="view" id="view-pet">
-      <section class="card center-card">
-        <h2>Elige a tu compañero de aventura</h2>
-        <p class="subtitle">Te acompañará en cada reto y podrás vestirlo con accesorios.</p>
-        <div class="pet-grid" id="pet-grid"></div>
-      </section>
-    </section>
-
-    <!-- VISTA 4: HUB PRINCIPAL (JARDÍN DE LETRAS) -->
-    <section class="view" id="view-hub">
-      <section class="card hub-hero">
-        <div class="hub-pet-stage" id="hub-pet-stage"></div>
-        <div class="hub-speech">
-          <p class="pet-bubble" id="hub-pet-message">¡Hola! ¿Qué juego quieres probar hoy?</p>
-          <div class="btn-row">
-            <button class="btn btn-soft btn-sm" id="btn-hub-speak">🔊 Escuchar</button>
-            <button class="btn btn-soft btn-sm" id="btn-open-wardrobe">👒 Armario</button>
-            <button class="btn btn-soft btn-sm" id="btn-hub-report">📊 Papás y Maestros</button>
+          <div class="cover-bottom">
+            <div class="ink-rule-slot" data-divider></div>
+            <ul class="principles-strip" role="list">
+              <li>Sin cronómetros</li>
+              <li>Guiado por voz</li>
+              <li>Amigable con dislexia</li>
+            </ul>
+            <div class="thumb-actions">
+              <button type="button" class="btn btn-primary btn-block" id="btn-start">
+                <span>Abrir mi cuaderno</span>
+                <span class="btn-icon-inline" data-icon="arrowRight"></span>
+              </button>
+              <button type="button" class="btn btn-quiet btn-block" id="btn-welcome-audio">
+                <span class="btn-icon-inline" data-icon="audioNormal"></span>
+                <span>Escuchar bienvenida</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="section-block">
-        <div class="section-header">
-          <h2>Tu Jardín de Letras</h2>
-          <span class="pill" id="age-badge">4 a 6 años</span>
-        </div>
-        <div class="games-grid" id="games-grid"></div>
-      </section>
-    </section>
+      <section class="view view-profile" id="view-profile" hidden>
+        <div class="flow-screen">
+          <header class="screen-intro">
+            <p class="eyebrow">Paso 1 de 2 · Tu etapa</p>
+            <h1 class="display-title" tabindex="-1">¿Qué juegos preparamos hoy?</h1>
+            <p class="lead-copy">Adaptamos las palabras y desafíos para que se sientan cómodos y divertidos.</p>
+          </header>
 
-    <!-- VISTA 5: MINIJUEGO -->
-    <section class="view" id="view-game">
-      <section class="card game-card">
-        <div class="game-header">
-          <div>
-            <span class="pill" id="game-tag">Minijuego</span>
-            <span class="progress-text" id="game-progress">Reto 1 de 5</span>
+          <div class="stage-bands">
+            <button type="button" class="stage-band" data-age="pequenos">
+              <span class="stage-band-emblem" id="badge-age-small"></span>
+              <span class="stage-band-body">
+                <span class="stage-band-kicker">4 a 6 años · Primeros sonidos</span>
+                <strong class="stage-band-title">Etapa Semilla</strong>
+                <span class="stage-band-desc">Sonidos iniciales y rimas ilustradas con apoyo de voz.</span>
+              </span>
+              <span class="stage-band-arrow" data-icon="arrowRight"></span>
+            </button>
+
+            <div class="ink-rule-slot" data-divider></div>
+
+            <button type="button" class="stage-band" data-age="grandes">
+              <span class="stage-band-emblem" id="badge-age-big"></span>
+              <span class="stage-band-body">
+                <span class="stage-band-kicker">7 a 9 años · Lectura activa</span>
+                <strong class="stage-band-title">Etapa Explorador</strong>
+                <span class="stage-band-desc">Letras espejo (b/d, p/q) y construcción en el tren de sílabas.</span>
+              </span>
+              <span class="stage-band-arrow" data-icon="arrowRight"></span>
+            </button>
           </div>
-          <div class="progress-bar-wrap">
-            <div class="progress-bar-fill" id="game-progress-fill"></div>
-          </div>
-        </div>
-
-        <div class="game-companion-row">
-          <div class="mini-pet" id="game-pet-stage"></div>
-          <div class="pet-bubble" id="game-pet-bubble">¡Escucha con calma y elige cuando estés listo!</div>
-        </div>
-
-        <div class="prompt-box">
-          <div class="prompt-emoji" id="game-emoji">☀️</div>
-          <h2 class="prompt-instruction" id="game-instruction">Escucha la palabra</h2>
-          <div class="audio-controls">
-            <button class="btn btn-primary" id="btn-listen-normal">🔊 Escuchar normal</button>
-            <button class="btn btn-secondary" id="btn-listen-slow">🐢 Escuchar despacito</button>
-            <button class="btn btn-soft" id="btn-hint">💡 Pista</button>
-          </div>
-          <p class="hint-text hidden" id="game-hint"></p>
-        </div>
-
-        <!-- Zona de respuesta para Tren de Sílabas -->
-        <div class="syllable-answer hidden" id="syllable-answer">
-          <p class="small-label">Tu palabra (toca una sílaba para quitarla):</p>
-          <div class="syllable-slots" id="syllable-slots"></div>
-        </div>
-
-        <!-- Opciones del minijuego -->
-        <div class="options-grid" id="game-options"></div>
-
-        <!-- Feedback suave -->
-        <div class="feedback-banner hidden" id="game-feedback"></div>
-        <div class="btn-row center hidden" id="game-next-wrap">
-          <button class="btn btn-primary btn-lg" id="btn-next-question">Siguiente reto →</button>
         </div>
       </section>
-    </section>
 
-    <!-- VISTA 6: RESUMEN DE RONDA -->
-    <section class="view" id="view-round-complete">
-      <section class="card center-card">
-        <div class="celebration-pet" id="complete-pet-stage"></div>
-        <h2>¡Ronda completada! 🎉</h2>
-        <p class="subtitle" id="complete-message">¡Qué gran esfuerzo hiciste hoy!</p>
-        <div class="reward-box">
-          <span>Ganaste</span>
-          <strong id="complete-stars">+5 ⭐</strong>
-        </div>
-        <div class="btn-row center">
-          <button class="btn btn-primary btn-lg" id="btn-complete-hub">Volver al Jardín</button>
-          <button class="btn btn-soft" id="btn-complete-wardrobe">👒 Ver accesorios</button>
-          <button class="btn btn-soft" id="btn-complete-report">📊 Ver reporte</button>
+      <section class="view view-pet" id="view-pet" hidden>
+        <div class="flow-screen pet-picker-layout">
+          <header class="screen-intro compact">
+            <p class="eyebrow">Paso 2 de 2 · Tu guía</p>
+            <h1 class="display-title" tabindex="-1">Elige a tu compañero</h1>
+          </header>
+
+          <div class="companion-spotlight">
+            <div class="spotlight-pedestal" id="pet-spotlight-avatar"></div>
+            <div class="spotlight-meta">
+              <h2 class="spotlight-name" id="pet-spotlight-name">Bacon</h2>
+              <p class="spotlight-tagline" id="pet-spotlight-tagline"></p>
+              <button type="button" class="btn btn-chip" id="btn-preview-pet-voice">
+                <span class="btn-icon-inline" data-icon="audioNormal"></span>
+                <span>Escuchar saludo</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pet-selector-dock">
+            <p class="micro-label" id="pet-strip-label">Desliza o toca para conocerlos:</p>
+            <div class="pet-strip" id="pet-strip" role="radiogroup" aria-labelledby="pet-strip-label"></div>
+
+            <button type="button" class="btn btn-primary btn-block" id="btn-confirm-pet">
+              <span id="btn-confirm-pet-text">Jugar con Bacon</span>
+              <span class="btn-icon-inline" data-icon="arrowRight"></span>
+            </button>
+          </div>
         </div>
       </section>
-    </section>
 
-    <!-- VISTA 7: ARMARIO DE ACCESORIOS -->
-    <section class="view" id="view-wardrobe">
-      <section class="card">
-        <div class="section-header">
-          <h2>👒 Armario de Accesorios</h2>
-          <span class="pill">Tienes ⭐ <strong id="wardrobe-stars">0</strong></span>
-        </div>
-        <div class="wardrobe-preview" id="wardrobe-pet-stage"></div>
-        <div class="accessories-grid" id="accessories-grid"></div>
-      </section>
-    </section>
-
-    <!-- VISTA 8: REPORTE PARA PAPÁS Y MAESTROS -->
-    <section class="view" id="view-report">
-      <section class="card report-card">
-        <div class="report-header">
-          <div>
-            <span class="pill">Panel Educativo · Telemetría Invisible</span>
-            <h2>📊 Reporte para Papás y Maestros</h2>
-            <p class="subtitle" id="report-meta">Resumen de actividad y patrones de aprendizaje</p>
+      <section class="view view-hub" id="view-hub" hidden>
+        <div class="hub-layout">
+          <div class="garden-scene">
+            <div class="garden-avatar" id="hub-pet-stage"></div>
+            <div class="garden-dialogue">
+              <div class="dialogue-top">
+                <span class="eyebrow-chip" id="age-badge">4 a 6 años</span>
+                <button type="button" class="btn-voice-inline" id="btn-hub-speak" aria-label="Escuchar mensaje de tu compañero">
+                  <span data-icon="audioNormal"></span>
+                  <span>Escuchar</span>
+                </button>
+              </div>
+              <p class="dialogue-quote" id="hub-pet-message">¡Hola! ¿Qué estación recorremos hoy?</p>
+            </div>
           </div>
-          <div class="btn-row no-print">
-            <button class="btn btn-secondary btn-sm" id="btn-load-demo">⚡ Cargar sesión demo</button>
-            <button class="btn btn-soft btn-sm" id="btn-print-report">🖨️ Imprimir / PDF</button>
+
+          <div class="ink-rule-slot" data-divider></div>
+
+          <div class="trail-section">
+            <header class="trail-header">
+              <h1 class="section-display" tabindex="-1">Sendero de Lectura</h1>
+              <p class="trail-subtitle">Recorre cualquier estación sin límite de tiempo.</p>
+            </header>
+            <ol class="chapter-trail" id="games-trail" role="list"></ol>
           </div>
-        </div>
-
-        <div class="report-companion-strip" id="report-companion-strip"></div>
-
-        <!-- KPIs -->
-        <div class="kpi-grid" id="report-kpis"></div>
-
-        <!-- Gráfica por habilidad -->
-        <div class="report-section">
-          <h3>Desempeño por habilidad</h3>
-          <div class="bars-list" id="report-bars"></div>
-        </div>
-
-        <!-- Análisis y Recomendaciones -->
-        <div class="report-two-cols">
-          <div class="report-box">
-            <h3>🔍 Análisis automático</h3>
-            <ul class="report-list" id="report-analysis"></ul>
-          </div>
-          <div class="report-box">
-            <h3>💡 Recomendaciones prácticas</h3>
-            <ul class="report-list" id="report-recommendations"></ul>
-          </div>
-        </div>
-
-        <!-- Aviso ético -->
-        <div class="disclaimer-box">
-          <strong>Nota importante:</strong> LetraAmiga es una herramienta de apoyo lúdico y pedagógico.
-          Este reporte orienta la práctica en casa o en el aula y <strong>no constituye un diagnóstico médico ni clínico</strong>.
-        </div>
-
-        <!-- Payload AWS -->
-        <div class="report-section no-print">
-          <div class="section-header">
-            <h3>☁️ Payload JSON listo para AWS (DynamoDB + Amazon Bedrock)</h3>
-            <button class="btn btn-soft btn-sm" id="btn-copy-json">📋 Copiar JSON</button>
-          </div>
-          <pre class="json-preview" id="report-json"></pre>
         </div>
       </section>
-    </section>
+
+      <section class="view view-game" id="view-game" hidden>
+        <div class="playboard">
+          <header class="playboard-top">
+            <div class="playboard-meta">
+              <span class="station-label" id="game-tag">Estación</span>
+              <span class="step-fraction" id="game-progress">Paso 1 de 5</span>
+            </div>
+            <div
+              class="ink-progress"
+              id="game-progress-bar"
+              role="progressbar"
+              aria-label="Progreso de la estación"
+              aria-valuemin="0"
+              aria-valuemax="5"
+              aria-valuenow="1"
+            >
+              <div class="ink-progress-fill" id="game-progress-fill"></div>
+            </div>
+          </header>
+
+          <div class="playboard-stage">
+            <div class="companion-whisper">
+              <div class="whisper-avatar" id="game-pet-stage"></div>
+              <p class="whisper-text" id="game-pet-bubble">Escucha con calma y elige cuando quieras.</p>
+            </div>
+
+            <div class="focal-prompt">
+              <div class="focal-pictogram" id="game-pictogram"></div>
+              <h1 class="prompt-heading" id="game-instruction" tabindex="-1">Escucha la palabra</h1>
+
+              <div class="voice-toolbar" role="group" aria-label="Controles de pronunciación y ayuda">
+                <button type="button" class="btn btn-tactile btn-voice-main" id="btn-listen-normal">
+                  <span class="btn-icon-inline" data-icon="audioNormal"></span>
+                  <span>Normal</span>
+                </button>
+                <button type="button" class="btn btn-tactile btn-voice-slow" id="btn-listen-slow">
+                  <span class="btn-icon-inline" data-icon="audioSlow"></span>
+                  <span>Despacito</span>
+                </button>
+                <button type="button" class="btn btn-tactile btn-voice-hint" id="btn-hint" aria-expanded="false" aria-controls="game-hint">
+                  <span class="btn-icon-inline" data-icon="hint"></span>
+                  <span>Pista</span>
+                </button>
+              </div>
+
+              <p class="hint-ribbon" id="game-hint" hidden></p>
+            </div>
+          </div>
+
+          <div class="playboard-controls">
+            <div class="train-yard" id="syllable-answer" hidden>
+              <p class="micro-label">Toca los vagones para engancharlos (o toca uno arriba para soltarlo):</p>
+              <div class="train-track">
+                <span class="train-engine" id="train-engine-slot" aria-hidden="true"></span>
+                <div class="syllable-slots" id="syllable-slots"></div>
+              </div>
+            </div>
+
+            <div class="tiles-tray" id="game-options"></div>
+
+            <div class="feedback-zone">
+              <div class="feedback-strip" id="game-feedback" role="status" aria-live="polite" hidden></div>
+              <div class="next-action-wrap" id="game-next-wrap" hidden>
+                <button type="button" class="btn btn-primary btn-block" id="btn-next-question">
+                  <span>Siguiente paso</span>
+                  <span class="btn-icon-inline" data-icon="arrowRight"></span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view view-complete" id="view-round-complete" hidden>
+        <div class="flow-screen celebration-layout">
+          <div class="celebration-stage">
+            <p class="eyebrow">Estación completada</p>
+            <div class="celebration-avatar" id="complete-pet-stage"></div>
+            <h1 class="display-title" tabindex="-1">¡Qué gran esfuerzo hiciste!</h1>
+            <p class="lead-copy" id="complete-message"></p>
+
+            <div class="star-stamp">
+              <span class="star-stamp-label">Semillas luminosas ganadas</span>
+              <strong class="star-stamp-value" id="complete-stars">+5</strong>
+            </div>
+          </div>
+
+          <div class="thumb-actions">
+            <button type="button" class="btn btn-primary btn-block" id="btn-complete-hub">
+              <span>Volver al sendero</span>
+              <span class="btn-icon-inline" data-icon="arrowRight"></span>
+            </button>
+            <div class="split-actions">
+              <button type="button" class="btn btn-quiet" id="btn-complete-wardrobe">
+                <span class="btn-icon-inline" data-icon="wardrobe"></span>
+                <span>Probar accesorios</span>
+              </button>
+              <button type="button" class="btn btn-quiet" id="btn-complete-report">
+                <span class="btn-icon-inline" data-icon="report"></span>
+                <span>Ver dossier</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view view-wardrobe" id="view-wardrobe" hidden>
+        <div class="wardrobe-layout">
+          <header class="wardrobe-header">
+            <div>
+              <p class="eyebrow">Recompensas sin prisa</p>
+              <h1 class="section-display" tabindex="-1">Vestidor</h1>
+            </div>
+            <div class="star-balance">
+              <span data-icon="star"></span>
+              <span>Disponibles: <strong id="wardrobe-stars">0</strong></span>
+            </div>
+          </header>
+
+          <div class="dressing-mirror">
+            <div class="mirror-avatar" id="wardrobe-pet-stage"></div>
+            <p class="micro-label" id="wardrobe-pet-caption">Los accesorios se colocan sobre tu compañero actual.</p>
+          </div>
+
+          <div class="ink-rule-slot" data-divider></div>
+
+          <div class="accessories-tray" id="accessories-grid"></div>
+        </div>
+      </section>
+
+      <section class="view view-report" id="view-report" hidden>
+        <article class="dossier">
+          <header class="dossier-masthead">
+            <div class="dossier-title-group">
+              <p class="eyebrow">Seguimiento pedagógico</p>
+              <h1 class="display-title" tabindex="-1">Dossier para Familia y Aula</h1>
+              <p class="lead-copy" id="report-meta">Resumen de avances fonológicos y apoyos de escucha utilizados.</p>
+            </div>
+            <div class="dossier-actions no-print">
+              <button type="button" class="btn btn-chip" id="btn-load-demo">
+                <span class="btn-icon-inline" data-icon="bolt"></span>
+                <span>Ver ejemplo</span>
+              </button>
+              <button type="button" class="btn btn-chip" id="btn-print-report">
+                <span class="btn-icon-inline" data-icon="print"></span>
+                <span>Imprimir / PDF</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="dossier-profile-strip" id="report-companion-strip"></div>
+
+          <dl class="metrics-ledger" id="report-kpis"></dl>
+
+          <section class="dossier-section" aria-labelledby="skills-heading">
+            <h2 class="dossier-heading" id="skills-heading">Progreso por estación fonológica</h2>
+            <div class="skills-ledger" id="report-bars"></div>
+          </section>
+
+          <div class="dossier-columns">
+            <section class="dossier-column" aria-labelledby="analysis-heading">
+              <h2 class="dossier-heading" id="analysis-heading">Patrones observados</h2>
+              <ul class="editorial-list" id="report-analysis" role="list"></ul>
+            </section>
+
+            <section class="dossier-column" aria-labelledby="recs-heading">
+              <h2 class="dossier-heading" id="recs-heading">Práctica sugerida en casa</h2>
+              <ul class="editorial-list" id="report-recommendations" role="list"></ul>
+            </section>
+          </div>
+
+          <p class="dossier-disclaimer">
+            <strong>Nota pedagógica:</strong> LetraAmiga acompaña la práctica fonológica mediante el juego libre de estrés.
+            Este resumen orienta a familias y docentes y <strong>no sustituye una valoración clínica o psicopedagógica</strong>.
+          </p>
+
+          <details class="aws-disclosure no-print">
+            <summary class="aws-summary">
+              <span>Datos de sesión (JSON)</span>
+              <span class="aws-summary-hint">Mostrar</span>
+            </summary>
+            <div class="aws-disclosure-body">
+              <div class="aws-toolbar">
+                <span class="micro-label">Registro estructurado para historial externo</span>
+                <button type="button" class="btn btn-chip" id="btn-copy-json">
+                  <span class="btn-icon-inline" data-icon="copy"></span>
+                  <span id="copy-json-label">Copiar JSON</span>
+                </button>
+              </div>
+              <pre class="json-preview" id="report-json" tabindex="0" role="region" aria-label="Payload JSON para AWS"></pre>
+            </div>
+          </details>
+        </article>
+      </section>
     </main>
+
+    <nav class="bottom-dock no-print" id="bottom-dock" aria-label="Secciones principales" hidden>
+      <button type="button" class="dock-tab" data-nav="hub" aria-current="page">
+        <span class="dock-icon" data-icon="garden"></span>
+        <span class="dock-label">Sendero</span>
+      </button>
+      <button type="button" class="dock-tab" data-nav="wardrobe">
+        <span class="dock-icon" data-icon="wardrobe"></span>
+        <span class="dock-label">Vestidor</span>
+      </button>
+      <button type="button" class="dock-tab" data-nav="report">
+        <span class="dock-icon" data-icon="report"></span>
+        <span class="dock-label">Familia y Aula</span>
+      </button>
+    </nav>
   </div>
 
-  <!-- MODAL DE CONFIGURACIÓN Y ACCESIBILIDAD -->
-  <div class="modal-backdrop hidden" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <div class="modal-card">
-      <div class="section-header">
-        <h2 id="settings-title">⚙️ Configuración y Accesibilidad</h2>
-        <button class="btn-icon" id="btn-close-settings" aria-label="Cerrar">✕</button>
-      </div>
+  <dialog id="dialog-settings" class="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="dialog-sheet">
+      <header class="dialog-header">
+        <h1 class="dialog-title" id="settings-title">Lectura y Accesibilidad</h1>
+        <form method="dialog">
+          <button type="submit" class="btn-icon" id="btn-close-settings" aria-label="Cerrar configuración" autofocus></button>
+        </form>
+      </header>
 
-      <div class="setting-row">
-        <div>
-          <strong>🌙 Tema oscuro suave</strong>
-          <p class="small-label">Reduce el brillo para descansar la vista</p>
+      <div class="settings-list">
+        <div class="setting-item column">
+          <div class="setting-label-row">
+            <span class="setting-icon" data-icon="moon"></span>
+            <div>
+              <span class="setting-title" id="theme-group-label">Apariencia del papel</span>
+              <p class="micro-label">Respeta tu dispositivo o elige papel claro u oscuro</p>
+            </div>
+          </div>
+          <div class="segmented" id="theme-group" role="group" aria-labelledby="theme-group-label">
+            <button type="button" class="seg-btn" data-theme-choice="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="seg-btn" data-theme-choice="light" aria-pressed="false">Claro</button>
+            <button type="button" class="seg-btn" data-theme-choice="dark" aria-pressed="false">Oscuro</button>
+          </div>
         </div>
-        <input type="checkbox" id="toggle-dark" class="switch" />
-      </div>
 
-      <div class="setting-row">
-        <div>
-          <strong>🔤 Espaciado extra (Dislexia)</strong>
-          <p class="small-label">Aumenta el espacio entre letras y palabras</p>
+        <label class="setting-item" for="toggle-spacing">
+          <span class="setting-label-row">
+            <span class="setting-icon" data-icon="spacing"></span>
+            <span>
+              <strong class="setting-title">Espaciado amplio (Dislexia)</strong>
+              <span class="micro-label block">Separa letras y palabras y usa fuente 100% Lexend</span>
+            </span>
+          </span>
+          <input type="checkbox" id="toggle-spacing" class="native-check" />
+        </label>
+
+        <label class="setting-item" for="toggle-mute">
+          <span class="setting-label-row">
+            <span class="setting-icon" data-icon="mute"></span>
+            <span>
+              <strong class="setting-title">Silenciar voz automática</strong>
+              <span class="micro-label block">Pausa la lectura en voz alta al abrir cada reto</span>
+            </span>
+          </span>
+          <input type="checkbox" id="toggle-mute" class="native-check" />
+        </label>
+
+        <div class="setting-item column">
+          <span class="setting-title" id="fontsize-group-label">Escala de letra</span>
+          <div class="segmented" id="font-size-group" role="group" aria-labelledby="fontsize-group-label">
+            <button type="button" class="seg-btn" data-size="normal" aria-pressed="true">Normal</button>
+            <button type="button" class="seg-btn" data-size="large" aria-pressed="false">Grande</button>
+            <button type="button" class="seg-btn" data-size="xlarge" aria-pressed="false">Muy grande</button>
+          </div>
         </div>
-        <input type="checkbox" id="toggle-spacing" class="switch" />
       </div>
 
-      <div class="setting-row">
-        <div>
-          <strong>🔇 Silenciar voz</strong>
-          <p class="small-label">Desactiva la narración automática</p>
-        </div>
-        <input type="checkbox" id="toggle-mute" class="switch" />
-      </div>
-
-      <div class="setting-row column">
-        <strong>🔍 Tamaño de letra</strong>
-        <div class="segmented" id="font-size-group">
-          <button class="seg-btn" data-size="normal">Normal</button>
-          <button class="seg-btn" data-size="large">Grande</button>
-          <button class="seg-btn" data-size="xlarge">Muy grande</button>
-        </div>
-      </div>
-
-      <div class="setting-actions">
-        <button class="btn btn-soft" id="btn-change-pet">🐾 Cambiar compañero</button>
-        <button class="btn btn-soft" id="btn-change-age">🎂 Cambiar edad</button>
-        <button class="btn btn-danger-soft" id="btn-reset-all">🗑️ Reiniciar progreso</button>
+      <div class="dialog-footer-actions">
+        <button type="button" class="btn btn-quiet btn-sm" id="btn-change-pet">
+          <span class="btn-icon-inline" data-icon="pet"></span>
+          <span>Cambiar compañero</span>
+        </button>
+        <button type="button" class="btn btn-quiet btn-sm" id="btn-change-age">
+          <span class="btn-icon-inline" data-icon="age"></span>
+          <span>Cambiar etapa</span>
+        </button>
+        <button type="button" class="btn btn-danger-quiet btn-sm" id="btn-reset-all">
+          <span class="btn-icon-inline" data-icon="trash"></span>
+          <span id="reset-btn-label">Reiniciar cuaderno</span>
+        </button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Confeti ligero -->
   <div class="confetti-layer" id="confetti-layer" aria-hidden="true"></div>
 
+  <script src="svgs.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

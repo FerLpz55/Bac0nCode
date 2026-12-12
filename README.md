@@ -1,34 +1,40 @@
-# 🌱 LetraAmiga — Juego Web Inclusivo para Dislexia (4 a 9 años)
+# LetraAmiga
 
-Proyecto para el **Hackathon AWS x Código Facilito (Reto 4: Videojuegos)**.
+Cuaderno web interactivo para practicar conciencia fonológica en niñas y niños de 4 a 9 años con dislexia. Desarrollado para el **Hackathon AWS x Código Facilito (Reto 4: Videojuegos)**.
 
-## 🎯 Problemática
-La dislexia afecta aproximadamente al 10% de los niños en edad escolar, dificultando la asociación entre sonidos y letras (conciencia fonológica, letras espejo `b/d` y `p/q`, y segmentación de sílabas). La mayoría de las apps educativas tradicionales utilizan temporizadores y penalizaciones que generan ansiedad y abandono.
+## Contexto
 
-**LetraAmiga** convierte la práctica en un espacio seguro, sin relojes ni castigos, guiado por voz y acompañado de una mascota virtual (incluyendo a **Bacon 🥓**) que premia el esfuerzo.
+Cerca del 10% de la población en edad escolar presenta dislexia, con dificultades frecuentes en conciencia fonológica, discriminación de letras simétricas (`b/d`, `p/q`) y segmentación silábica. Muchas plataformas infantiles utilizan temporizadores y sistemas de vidas que elevan la ansiedad frente al error.
 
-## ✨ Características principales
-- **2 niveles por edad:** Pequeños (4–6 años: *Burbuja de Sonidos* y *Juego de Rimas*) y Grandes (7–9 años: *Cazador de Letras Espejo* y *Tren de Sílabas*).
-- **5 compañeros virtuales:** Luna, Sol, Nube, Ámbar y **Bacon** (ilustración *pixel art* SVG), con armario de accesorios desbloqueables con estrellas.
-- **Accesibilidad anti-estrés visual:** Tipografía **Lexend**, fondo crema suave, tema oscuro, 3 tamaños de fuente, espaciado extra para dislexia y controles de voz normal 🔊 y despacito 🐢.
-- **Reporte para Papás y Maestros (`📊`):** Telemetría invisible, gráfica por habilidad, análisis de patrones, recomendaciones prácticas, impresión a PDF y exportación JSON lista para **AWS DynamoDB + Amazon Bedrock**.
+**LetraAmiga** plantea la práctica como un cuaderno ilustrado sin relojes ni penalizaciones, guiado por síntesis de voz a dos velocidades y acompañado por cinco personajes ilustrados en SVG (incluyendo a **Bacon**).
 
-## 📁 Estructura del repositorio
+## Características
+
+- **Dos etapas por edad:** Etapa Semilla (4–6 años: *Burbuja de Sonidos* y *Eco de Rimas*) y Etapa Explorador (7–9 años: *Espejo de Letras* y *Tren de Sílabas*).
+- **Sistema gráfico artesanal en SVG:** Cinco compañeros ilustrados (Bacon, Luna, Sol, Nube y Ámbar) con vestidor de accesorios vectoriales acoplados y 30 pictogramas de vocabulario propios.
+- **Lectura accesible:** Tipografía **Lexend**, papel cálido de bajo deslumbramiento, modo oscuro nativo (`color-scheme` + `light-dark()`), tres escalas tipográficas respetuosas del sistema operativo, espaciado amplio para dislexia y narración normal o lenta.
+- **Dossier para Familia y Aula:** Registro cualitativo sin presión de tiempo, indicadores por estación fonológica, sugerencias de juego en casa, impresión a PDF y exportación JSON lista para AWS.
+
+## Estructura
+
 ```text
-letra-amiga/
-├── index.html      # Estructura semántica y pantallas
-├── styles.css      # Estilos accesibles, tema oscuro y responsive
-├── data.js         # 20 retos, mascotas (con SVG de Bacon) y sesión demo
-├── app.js          # Lógica de minijuegos, voz, estado y reporte
-└── README.md       # Documentación del proyecto
+.
+├── index.html      # Marcado semántico mobile-first, <dialog> y <details>
+├── styles.css      # Sistema visual editorial, temas y container queries
+├── svgs.js         # Personajes, accesorios, iconos y pictogramas SVG
+├── data.js         # Banco de 20 retos fonológicos y datos de prueba
+├── app.js          # Estado, síntesis de voz, navegación y dossier
+└── README.md
 ```
 
-## 🚀 Cómo desplegar en AWS Amplify (2 minutos)
-1. Sube estos archivos a tu repositorio de **GitHub**.
-2. Entra a la consola de **AWS Amplify** → *Create new app* → conecta tu repositorio y rama `main`.
-3. Al ser HTML, CSS y JS estáticos (sin *build step*), Amplify detectará `index.html` automáticamente y publicará tu URL pública.
+## Despliegue en AWS Amplify
 
-## ☁️ Integración sugerida con servicios AWS
-- **AWS Amplify:** Hosting público con HTTPS y despliegue continuo desde GitHub.
-- **Amazon Polly (SSML):** Reemplazar la función `speak()` en `app.js` para consumir audios neuronales en español (`Mia` / `Andrés`) con `<prosody rate="85%">`.
-- **Amazon DynamoDB + Amazon Bedrock:** Enviar el JSON generado en el **Reporte para Papás y Maestros** a una función **AWS Lambda** para guardar el historial y redactar recomendaciones personalizadas.
+1. Sube los archivos del repositorio a GitHub.
+2. En la consola de **AWS Amplify**, selecciona *Create new app* y conecta la rama principal.
+3. Al no requerir paso de compilación, Amplify publica `index.html` directamente sobre HTTPS.
+
+## Arquitectura sugerida con AWS
+
+- **AWS Amplify:** Hosting estático con entrega continua desde GitHub.
+- **Amazon Polly (SSML):** Sustitución directa de `speak()` en `app.js` por voces neuronales en español (`Mia` / `Andrés`) con control de velocidad `<prosody rate="85%">`.
+- **Amazon DynamoDB + Amazon Bedrock:** Envío del payload JSON del dossier hacia una función AWS Lambda para persistir sesiones y redactar orientaciones pedagógicas con Amazon Nova Lite.

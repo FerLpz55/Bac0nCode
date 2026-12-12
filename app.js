@@ -1,7 +1,3 @@
-/* =========================================================
-   LetraAmiga — Lógica de juego, voz, accesibilidad y reporte
-   ========================================================= */
-
 const STORAGE_KEY = "letra_amiga_state_v2";
 
 const DEFAULT_STATE = {
@@ -12,7 +8,7 @@ const DEFAULT_STATE = {
   unlockedAccessories: ["none"],
   equippedAccessory: "none",
   settings: {
-    dark: false,
+    theme: "auto",
     extraSpacing: false,
     mute: false,
     fontSize: "normal"
@@ -33,8 +29,28 @@ const DEFAULT_STATE = {
   }
 };
 
+const VIEW_TITLES = {
+  welcome: "Bienvenida | LetraAmiga",
+  profile: "Elige tu etapa | LetraAmiga",
+  pet: "Elige a tu compañero | LetraAmiga",
+  hub: "Sendero de Lectura | LetraAmiga",
+  game: "Estación de juego | LetraAmiga",
+  "round-complete": "¡Estación completada! | LetraAmiga",
+  wardrobe: "Vestidor del Compañero | LetraAmiga",
+  report: "Dossier para Familia y Aula | LetraAmiga"
+};
+
+const COMPANION_STAGE_BY_VIEW = {
+  pet: "pet-spotlight-avatar",
+  hub: "hub-pet-stage",
+  game: "game-pet-stage",
+  "round-complete": "complete-pet-stage",
+  wardrobe: "wardrobe-pet-stage"
+};
+
 let state = loadState();
 let currentView = "welcome";
+let previewPetId = state.petId || "bacon";
 let activeGame = null;
 let questionIndex = 0;
 let hadErrorOnCurrent = false;
@@ -44,8 +60,9 @@ let roundStars = 0;
 let selectedSyllables = [];
 let petReturnView = "profile";
 let profileReturnView = "welcome";
+let resetConfirmPending = false;
+let resetConfirmTimer = null;
 
-/* ---------- Utilidades ---------- */
 function cloneData(value) {
   return typeof structuredClone === "function"
     ? structuredClone(value)
@@ -73,13 +90,21 @@ function getSpentStars(unlockedIds) {
   }, 0);
 }
 
-/* ---------- Persistencia ---------- */
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return cloneData(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
     const base = cloneData(DEFAULT_STATE);
+
+    const migratedSettings = {
+      ...base.settings,
+      ...(parsed.settings || {})
+    };
+    if (!parsed.settings?.theme && typeof parsed.settings?.dark === "boolean") {
+      migratedSettings.theme = parsed.settings.dark ? "dark" : "auto";
+    }
+
     const parsedSkills = (parsed.telemetry && parsed.telemetry.skills) || {};
     const skills = {};
     Object.keys(base.telemetry.skills).forEach((key) => {
@@ -118,7 +143,7 @@ function loadState() {
       equippedAccessory: unlockedAccessories.includes(parsed.equippedAccessory)
         ? parsed.equippedAccessory
         : "none",
-      settings: { ...base.settings, ...(parsed.settings || {}) },
+      settings: migratedSettings,
       telemetry: {
         ...base.telemetry,
         ...(parsed.telemetry || {}),
@@ -140,119 +165,246 @@ function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-/* ---------- Voz (Web Speech API — reemplazable por Amazon Polly) ---------- */
+function hydrateStaticSVGs() {
+  document.getElementById("brand-mark-slot").innerHTML = UI_ICONS.brandMark;
+  document.getElementById("topbar-star-icon").innerHTML = UI_ICONS.star();
+  document.getElementById("btn-back").innerHTML = UI_ICONS.back();
+  document.getElementById("btn-open-settings").innerHTML = UI_ICONS.settings();
+  document.getElementById("btn-close-settings").innerHTML = UI_ICONS.close();
+  document.getElementById("hero-scene-slot").innerHTML = UI_ICONS.heroScene;
+  document.getElementById("badge-age-small").innerHTML = UI_ICONS.ageSmallBadge;
+  document.getElementById("badge-age-big").innerHTML = UI_ICONS.ageBigBadge;
+  document.getElementById("train-engine-slot").innerHTML = UI_ICONS.locomotiveLead;
+
+  document.querySelectorAll("[data-divider]").forEach((el) => {
+    el.innerHTML = UI_ICONS.dividerWave;
+  });
+
+  document.querySelectorAll("[data-icon]").forEach((el) => {
+    const fn = UI_ICONS[el.dataset.icon];
+    if (typeof fn === "function") {
+      el.innerHTML = fn();
+    }
+  });
+}
+
 function speak(text, slow = false) {
   if (state.settings.mute || !("speechSynthesis" in window)) return;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = "es-MX";
   utter.rate = slow ? 0.68 : 0.92;
-  utter.pitch = 1.05;
+  utter.pitch = 1.04;
   window.speechSynthesis.speak(utter);
 }
 
-/* ---------- Helpers visuales ---------- */
-function getPet() {
-  return PETS.find((p) => p.id === state.petId) || PETS[0];
+function getPet(idOverride = null) {
+  const targetId = idOverride || state.petId;
+  return PETS.find((p) => p.id === targetId) || PETS[0];
 }
 
-function getAccessory() {
-  return ACCESSORIES.find((a) => a.id === state.equippedAccessory) || ACCESSORIES[0];
-}
-
-function renderPetHTML(size = "lg", petOverride = null) {
+function renderCompanionWithOutfit(petOverride = null, includeLabel = false) {
   const pet = petOverride || getPet();
-  const acc = petOverride ? null : getAccessory();
-  const visual = pet.svg ? pet.svg : `<span>${pet.emoji}</span>`;
-  const accBadge = acc && acc.id !== "none" ? `<span class="pet-accessory-badge">${acc.emoji}</span>` : "";
-  return `<div class="pet-avatar ${size}">${visual}${accBadge}</div>`;
+  const accId = petOverride ? "none" : state.equippedAccessory;
+  return renderCompanionSVG(pet.id, accId, includeLabel ? pet.name : "");
 }
 
 function triggerConfetti() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const layer = document.getElementById("confetti-layer");
-  const colors = ["#3B82F6", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6"];
-  for (let i = 0; i < 24; i++) {
+  const pigments = ["#C84D32", "#2A7559", "#E6A032", "#26547C", "#D96B52"];
+  for (let i = 0; i < 20; i++) {
     const piece = document.createElement("div");
     piece.className = "confetti-piece";
-    piece.style.left = Math.random() * 100 + "vw";
-    piece.style.background = colors[i % colors.length];
-    piece.style.animationDelay = Math.random() * 0.25 + "s";
+    piece.style.left = `${Math.random() * 100}vw`;
+    piece.style.background = pigments[i % pigments.length];
+    piece.style.animationDelay = `${Math.random() * 0.22}s`;
     layer.appendChild(piece);
-    setTimeout(() => piece.remove(), 1700);
+    setTimeout(() => piece.remove(), 1550);
   }
 }
 
-/* ---------- Accesibilidad ---------- */
 function applySettings() {
-  document.body.classList.toggle("dark", state.settings.dark);
+  const root = document.documentElement;
+  if (state.settings.theme === "light" || state.settings.theme === "dark") {
+    root.dataset.theme = state.settings.theme;
+  } else {
+    delete root.dataset.theme;
+  }
+
   document.body.classList.toggle("extra-spacing", state.settings.extraSpacing);
   document.body.classList.remove("size-large", "size-xlarge");
   if (state.settings.fontSize === "large") document.body.classList.add("size-large");
   if (state.settings.fontSize === "xlarge") document.body.classList.add("size-xlarge");
 
-  document.getElementById("toggle-dark").checked = state.settings.dark;
   document.getElementById("toggle-spacing").checked = state.settings.extraSpacing;
   document.getElementById("toggle-mute").checked = state.settings.mute;
+
+  document.querySelectorAll("#theme-group .seg-btn").forEach((btn) => {
+    const active = btn.dataset.themeChoice === state.settings.theme;
+    btn.setAttribute("aria-pressed", String(active));
+  });
+
   document.querySelectorAll("#font-size-group .seg-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.size === state.settings.fontSize);
+    const active = btn.dataset.size === state.settings.fontSize;
+    btn.setAttribute("aria-pressed", String(active));
   });
 }
 
-/* ---------- Navegación ---------- */
-function showView(viewName) {
+function syncCompanionTransitionName(activeViewName) {
+  Object.values(COMPANION_STAGE_BY_VIEW).forEach((id) => {
+    document.getElementById(id)?.classList.remove("companion-transition-target");
+  });
+  const stageId = COMPANION_STAGE_BY_VIEW[activeViewName];
+  if (stageId) {
+    document.getElementById(stageId)?.classList.add("companion-transition-target");
+  }
+}
+
+function applyViewDOM(viewName) {
   currentView = viewName;
-  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-  document.getElementById(`view-${viewName}`).classList.add("active");
+  document.title = VIEW_TITLES[viewName] || "LetraAmiga";
+
+  document.querySelectorAll(".view").forEach((section) => {
+    section.hidden = section.id !== `view-${viewName}`;
+  });
 
   const showBack = !["welcome", "hub"].includes(viewName);
-  document.getElementById("btn-back").classList.toggle("hidden", !showBack);
+  document.getElementById("btn-back").hidden = !showBack;
 
-  const inApp = !["welcome", "profile", "pet"].includes(viewName);
-  document.getElementById("star-pill").classList.toggle("hidden", !inApp);
-  document.getElementById("btn-open-report").classList.toggle("hidden", !inApp);
+  const inNotebook = !["welcome", "profile", "pet"].includes(viewName);
+  document.getElementById("star-pill").hidden = !inNotebook;
   document.getElementById("star-count").textContent = state.stars;
 
-  if (viewName === "pet") renderPetSelector();
+  const showDock = ["hub", "wardrobe", "report"].includes(viewName);
+  const dock = document.getElementById("bottom-dock");
+  dock.hidden = !showDock;
+  if (showDock) {
+    dock.querySelectorAll(".dock-tab").forEach((tab) => {
+      if (tab.dataset.nav === viewName) {
+        tab.setAttribute("aria-current", "page");
+      } else {
+        tab.removeAttribute("aria-current");
+      }
+    });
+  }
+
+  if (viewName === "pet") {
+    previewPetId = state.petId || "bacon";
+    renderPetSelector();
+  }
   if (viewName === "hub") renderHub();
   if (viewName === "wardrobe") renderWardrobe();
   if (viewName === "report") renderReport();
+
+  syncCompanionTransitionName(viewName);
 }
 
-/* ---------- Selector de Compañero ---------- */
-function renderPetSelector() {
-  const grid = document.getElementById("pet-grid");
-  grid.innerHTML = "";
-  PETS.forEach((pet) => {
-    const btn = document.createElement("button");
-    btn.className = "pet-card";
-    btn.innerHTML = `
-      ${renderPetHTML("lg", pet)}
-      <strong>${pet.name}</strong>
-      <span class="choice-desc">${pet.tagline}</span>
-    `;
-    btn.addEventListener("click", () => {
-      state.petId = pet.id;
-      saveState();
-      speak(`¡Hola! Soy ${pet.name}. Vamos a jugar juntos.`);
-      showView("hub");
-    });
-    grid.appendChild(btn);
+function focusActiveViewHeading() {
+  const activeSection = document.getElementById(`view-${currentView}`);
+  const heading = activeSection?.querySelector("[tabindex='-1']");
+  heading?.focus({ preventScroll: true });
+}
+
+function showView(viewName, { initial = false } = {}) {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (initial || reducedMotion || !document.startViewTransition) {
+    applyViewDOM(viewName);
+    if (!initial) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      focusActiveViewHeading();
+    }
+    return;
+  }
+
+  const transition = document.startViewTransition(() => {
+    applyViewDOM(viewName);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  });
+
+  transition.finished.catch(() => {}).finally(() => {
+    focusActiveViewHeading();
   });
 }
 
-/* ---------- Hub Principal ---------- */
+function updatePetSpotlight() {
+  const pet = getPet(previewPetId);
+  const equippedForThisPet = previewPetId === state.petId ? state.equippedAccessory : "none";
+  document.getElementById("pet-spotlight-avatar").innerHTML = renderCompanionSVG(
+    pet.id,
+    equippedForThisPet,
+    `Retrato ilustrado de ${pet.name}`
+  );
+  document.getElementById("pet-spotlight-name").textContent = pet.name;
+  document.getElementById("pet-spotlight-tagline").textContent = pet.tagline;
+  document.getElementById("btn-confirm-pet-text").textContent = `Jugar con ${pet.name}`;
+
+  document.querySelectorAll("#pet-strip .pet-medallion").forEach((btn) => {
+    const checked = btn.dataset.petId === previewPetId;
+    btn.setAttribute("aria-checked", String(checked));
+    btn.tabIndex = checked ? 0 : -1;
+  });
+}
+
+function renderPetSelector() {
+  const strip = document.getElementById("pet-strip");
+  strip.innerHTML = "";
+
+  PETS.forEach((pet, index) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pet-medallion";
+    btn.setAttribute("role", "radio");
+    btn.dataset.petId = pet.id;
+    btn.setAttribute("aria-checked", String(pet.id === previewPetId));
+    btn.tabIndex = pet.id === previewPetId ? 0 : -1;
+    btn.innerHTML = `
+      ${renderCompanionSVG(pet.id, "none")}
+      <span class="pet-medallion-name">${pet.name}</span>
+    `;
+
+    btn.addEventListener("click", () => {
+      previewPetId = pet.id;
+      updatePetSpotlight();
+    });
+
+    btn.addEventListener("keydown", (e) => {
+      if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+      e.preventDefault();
+      const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+      const nextIdx = (index + dir + PETS.length) % PETS.length;
+      previewPetId = PETS[nextIdx].id;
+      updatePetSpotlight();
+      strip.querySelectorAll(".pet-medallion")[nextIdx]?.focus();
+    });
+
+    strip.appendChild(btn);
+  });
+
+  updatePetSpotlight();
+}
+
+function renderSeedTrack(completedCount, total = 5) {
+  const capped = Math.min(total, completedCount);
+  let html = "";
+  for (let i = 0; i < total; i++) {
+    html += i < capped ? UI_ICONS.star() : UI_ICONS.seedEmpty();
+  }
+  return html;
+}
+
 function renderHub() {
   const pet = getPet();
-  document.getElementById("hub-pet-stage").innerHTML = renderPetHTML("lg");
+  document.getElementById("hub-pet-stage").innerHTML = renderCompanionWithOutfit(null, true);
   document.getElementById("hub-pet-message").textContent =
-    `¡Hola! Soy ${pet.name}. Elige el juego que más te llame la atención.`;
+    `Hola, soy ${pet.name}. Elige la estación del sendero que quieras explorar hoy.`;
   document.getElementById("age-badge").textContent =
-    state.ageGroup === "grandes" ? "7 a 9 años" : "4 a 6 años";
+    state.ageGroup === "grandes" ? "Etapa Explorador · 7 a 9 años" : "Etapa Semilla · 4 a 6 años";
 
-  const grid = document.getElementById("games-grid");
-  grid.innerHTML = "";
+  const trail = document.getElementById("games-trail");
+  trail.innerHTML = "";
 
-  // Ordenar recomendados primero según edad
   const sorted = [...GAMES_META].sort((a, b) => {
     const aRec = a.ageGroup === state.ageGroup ? 0 : 1;
     const bRec = b.ageGroup === state.ageGroup ? 0 : 1;
@@ -261,20 +413,33 @@ function renderHub() {
 
   sorted.forEach((g) => {
     const isRec = g.ageGroup === state.ageGroup;
-    const tile = document.createElement("button");
-    tile.className = `game-tile ${isRec ? "recommended" : ""}`;
-    tile.innerHTML = `
-      <span class="game-tile-emoji">${g.emoji}</span>
-      <strong>${g.title}</strong>
-      <span class="game-tile-meta">${isRec ? "⭐ Recomendado · " : ""}${g.ageLabel}</span>
-      <span class="small-label">${g.desc}</span>
+    const completed = state.telemetry.skills[g.id]?.completed || 0;
+    const li = document.createElement("li");
+    li.className = "chapter-item";
+    li.innerHTML = `
+      <button type="button" class="chapter-stop" data-game="${g.id}">
+        <span class="chapter-emblem">${renderGameEmblemSVG(g.id)}</span>
+        <span class="chapter-body">
+          <span class="chapter-meta-row">
+            <span>${g.chapter}</span>
+            <span>·</span>
+            <span>${g.ageLabel}</span>
+            ${isRec ? `<span class="chapter-rec-tag">· Ideal para ti</span>` : ""}
+          </span>
+          <strong class="chapter-title">${g.title}</strong>
+          <span class="chapter-desc">${g.desc}</span>
+          <span class="chapter-seeds" aria-label="${Math.min(5, completed)} de 5 pasos explorados">
+            ${renderSeedTrack(completed, 5)}
+          </span>
+        </span>
+        <span class="chapter-go" aria-hidden="true">${UI_ICONS.arrowRight()}</span>
+      </button>
     `;
-    tile.addEventListener("click", () => startGame(g.id));
-    grid.appendChild(tile);
+    li.querySelector("button").addEventListener("click", () => startGame(g.id));
+    trail.appendChild(li);
   });
 }
 
-/* ---------- Motor de Minijuegos ---------- */
 function startGame(gameId) {
   activeGame = gameId;
   questionIndex = 0;
@@ -294,35 +459,45 @@ function renderQuestion() {
   selectedSyllables = [];
   questionStartMs = Date.now();
 
-  document.getElementById("game-tag").textContent = `${meta.emoji} ${meta.title}`;
-  document.getElementById("game-progress").textContent = `Reto ${questionIndex + 1} de ${list.length}`;
+  document.getElementById("game-tag").textContent = `${meta.chapter} · ${meta.title}`;
+  document.getElementById("game-progress").textContent = `Paso ${questionIndex + 1} de ${list.length}`;
+
+  const progressBar = document.getElementById("game-progress-bar");
+  progressBar.setAttribute("aria-valuemax", String(list.length));
+  progressBar.setAttribute("aria-valuenow", String(questionIndex));
   document.getElementById("game-progress-fill").style.width = `${(questionIndex / list.length) * 100}%`;
 
   const petStage = document.getElementById("game-pet-stage");
   petStage.classList.remove("bounce");
-  petStage.innerHTML = renderPetHTML("sm");
+  petStage.innerHTML = renderCompanionWithOutfit();
   document.getElementById("game-pet-bubble").textContent =
-    `Escucha con calma, ${pet.name} está contigo.`;
+    `Escucha con calma, ${pet.name} te acompaña.`;
 
-  document.getElementById("game-emoji").textContent = q.emoji;
+  document.getElementById("game-pictogram").innerHTML = renderPictogramSVG(q.pictogram, `Ilustración de ${q.word}`);
   document.getElementById("game-instruction").textContent = q.instruction;
 
   const hintEl = document.getElementById("game-hint");
-  hintEl.textContent = `💡 ${q.hint}`;
-  hintEl.classList.add("hidden");
+  hintEl.textContent = q.hint;
+  hintEl.hidden = true;
+  document.getElementById("btn-hint").setAttribute("aria-expanded", "false");
 
   const feedback = document.getElementById("game-feedback");
-  feedback.className = "feedback-banner hidden";
-  document.getElementById("game-next-wrap").classList.add("hidden");
-  document.getElementById("btn-next-question").textContent =
-    questionIndex + 1 < list.length ? "Siguiente reto →" : "Ver resumen 🎉";
+  feedback.hidden = true;
+  feedback.className = "feedback-strip";
+  feedback.innerHTML = "";
+  document.getElementById("game-next-wrap").hidden = true;
+
+  const nextBtnSpan = document.querySelector("#btn-next-question span");
+  if (nextBtnSpan) {
+    nextBtnSpan.textContent = questionIndex + 1 < list.length ? "Siguiente paso" : "Ver resumen";
+  }
 
   const syllableWrap = document.getElementById("syllable-answer");
   const optionsEl = document.getElementById("game-options");
   optionsEl.innerHTML = "";
 
   if (activeGame === "ordenar_silabas") {
-    syllableWrap.classList.remove("hidden");
+    syllableWrap.hidden = false;
     renderSyllableSlots();
     let scrambled = q.syllables;
     for (let attempt = 0; attempt < 8; attempt += 1) {
@@ -334,21 +509,23 @@ function renderQuestion() {
     }
     scrambled.forEach((syl, idx) => {
       const btn = document.createElement("button");
-      btn.className = "option-btn";
+      btn.type = "button";
+      btn.className = "option-tile";
       btn.textContent = syl;
-      btn.dataset.idx = idx;
+      btn.dataset.idx = String(idx);
       btn.addEventListener("click", () => handleSyllablePick(syl, btn, q));
       optionsEl.appendChild(btn);
     });
   } else {
-    syllableWrap.classList.add("hidden");
+    syllableWrap.hidden = true;
     shuffleArray(q.options).forEach((opt) => {
       const isObj = typeof opt === "object";
       const label = isObj ? opt.label : opt;
       const btn = document.createElement("button");
-      btn.className = "option-btn";
+      btn.type = "button";
+      btn.className = "option-tile";
       btn.innerHTML = isObj
-        ? `<span style="font-size:2rem">${opt.emoji}</span><span>${label}</span>`
+        ? `${renderPictogramSVG(opt.pictogram)}<span class="option-tile-label">${label}</span>`
         : `<span>${label}</span>`;
       btn.addEventListener("click", () => handleChoicePick(label, btn, q));
       optionsEl.appendChild(btn);
@@ -384,7 +561,7 @@ function handleSyllablePick(syl, btn, q) {
   renderSyllableSlots();
 
   if (selectedSyllables.length < q.answer.length) {
-    document.getElementById("game-feedback").className = "feedback-banner hidden";
+    document.getElementById("game-feedback").hidden = true;
     return;
   }
 
@@ -401,7 +578,7 @@ function handleSyllablePick(syl, btn, q) {
     hadErrorOnCurrent = true;
     state.telemetry.skills[activeGame].errors.push(q.tag);
     saveState();
-    showFeedback("¡Casi! Toca las sílabas de arriba para cambiarlas o escucha despacito.", "gentle");
+    showFeedback("¡Muy cerca! Toca un vagón de la vía para reordenarlo o escucha despacito.", "gentle");
     speak(pet.encourage, false);
   }
 }
@@ -410,21 +587,22 @@ function renderSyllableSlots() {
   const slots = document.getElementById("syllable-slots");
   slots.innerHTML = "";
   if (selectedSyllables.length === 0) {
-    slots.innerHTML = `<span class="small-label">Toca los vagones de abajo en orden...</span>`;
+    slots.innerHTML = `<span class="micro-label">Engancha aquí las sílabas en orden...</span>`;
     return;
   }
   selectedSyllables.forEach((item, index) => {
     const chip = document.createElement("button");
-    chip.className = "syllable-chip";
+    chip.type = "button";
+    chip.className = "syllable-wagon";
     chip.textContent = item.syl;
     chip.disabled = questionSolved;
-    chip.title = questionSolved ? "" : "Toca para quitar";
     if (!questionSolved) {
+      chip.setAttribute("aria-label", `Quitar vagón ${item.syl}`);
       chip.addEventListener("click", () => {
         if (questionSolved) return;
         item.btn.disabled = false;
         selectedSyllables.splice(index, 1);
-        document.getElementById("game-feedback").className = "feedback-banner hidden";
+        document.getElementById("game-feedback").hidden = true;
         renderSyllableSlots();
       });
     }
@@ -433,13 +611,17 @@ function renderSyllableSlots() {
 }
 
 function disableAllOptions() {
-  document.querySelectorAll("#game-options .option-btn").forEach((b) => (b.disabled = true));
+  document.querySelectorAll("#game-options .option-tile").forEach((b) => {
+    b.disabled = true;
+  });
 }
 
 function showFeedback(text, type) {
   const el = document.getElementById("game-feedback");
-  el.textContent = text;
-  el.className = `feedback-banner ${type}`;
+  const icon = type === "success" ? UI_ICONS.check() : UI_ICONS.retry();
+  el.innerHTML = `${icon}<span>${text}</span>`;
+  el.className = `feedback-strip ${type}`;
+  el.hidden = false;
 }
 
 function finishQuestionSuccess(q) {
@@ -468,16 +650,17 @@ function finishQuestionSuccess(q) {
   }
 
   document.getElementById("star-count").textContent = state.stars;
+  document.getElementById("game-progress-bar").setAttribute("aria-valuenow", String(questionIndex + 1));
   document.getElementById("game-progress-fill").style.width = `${((questionIndex + 1) / list.length) * 100}%`;
 
   const petStage = document.getElementById("game-pet-stage");
   petStage.classList.remove("bounce");
   void petStage.offsetWidth;
   petStage.classList.add("bounce");
-
   document.getElementById("game-pet-bubble").textContent = pet.cheer;
-  showFeedback(`⭐ ¡Muy bien! ${q.word} — ${pet.cheer}`, "success");
-  document.getElementById("game-next-wrap").classList.remove("hidden");
+
+  showFeedback(`¡Bien hecho! ${q.word} — ${pet.cheer}`, "success");
+  document.getElementById("game-next-wrap").hidden = false;
 
   triggerConfetti();
   speak(`${q.word}. ${pet.cheer}`, false);
@@ -486,25 +669,34 @@ function finishQuestionSuccess(q) {
 function nextQuestion() {
   if (!questionSolved) return;
   questionSolved = false;
+
   const list = QUESTIONS[activeGame];
   if (questionIndex + 1 < list.length) {
     questionIndex += 1;
     renderQuestion();
+    focusActiveViewHeading();
   } else {
-    const starLabel = roundStars === 1 ? "1 estrella" : `${roundStars} estrellas`;
-    document.getElementById("complete-pet-stage").innerHTML = renderPetHTML("lg");
-    document.getElementById("complete-stars").textContent = `+${roundStars} ⭐`;
+    const pet = getPet();
+    const starLabel = roundStars === 1 ? "1 estrella nueva" : `${roundStars} estrellas nuevas`;
+    document.getElementById("complete-pet-stage").innerHTML = renderCompanionWithOutfit(null, true);
+    document.getElementById("complete-stars").textContent = `+${roundStars}`;
     document.getElementById("complete-message").textContent =
-      `${getPet().name} está muy orgulloso de tu esfuerzo. ¡Ganaste ${starLabel}!`;
+      `${pet.name} celebra tu constancia. Sumaste ${starLabel} para el vestidor.`;
     showView("round-complete");
     triggerConfetti();
   }
 }
 
-/* ---------- Armario ---------- */
 function renderWardrobe() {
+  const pet = getPet();
   document.getElementById("wardrobe-stars").textContent = state.stars;
-  document.getElementById("wardrobe-pet-stage").innerHTML = renderPetHTML("lg");
+  document.getElementById("wardrobe-pet-stage").innerHTML = renderCompanionSVG(
+    pet.id,
+    state.equippedAccessory,
+    `${pet.name} en el vestidor`
+  );
+  document.getElementById("wardrobe-pet-caption").textContent =
+    `Vistiendo a ${pet.name}. Puedes cambiar de compañero en Configuración.`;
 
   const grid = document.getElementById("accessories-grid");
   grid.innerHTML = "";
@@ -513,26 +705,25 @@ function renderWardrobe() {
     const unlocked = state.unlockedAccessories.includes(acc.id);
     const equipped = state.equippedAccessory === acc.id;
     const card = document.createElement("div");
-    card.className = `acc-card ${equipped ? "equipped" : ""}`;
+    card.className = `acc-token ${equipped ? "equipped" : ""}`;
 
-    let btnHTML = "";
+    let actionHTML = "";
     if (equipped) {
-      btnHTML = `<button class="btn btn-secondary btn-sm" disabled>✓ Puesto</button>`;
+      actionHTML = `<button type="button" class="btn btn-quiet btn-sm" disabled>Puesto</button>`;
     } else if (unlocked) {
-      btnHTML = `<button class="btn btn-primary btn-sm">Usar</button>`;
+      actionHTML = `<button type="button" class="btn btn-primary btn-sm">Poner</button>`;
     } else {
       const canBuy = state.stars >= acc.cost;
-      btnHTML = `<button class="btn btn-soft btn-sm" ${canBuy ? "" : "disabled"}>Desbloquear (${acc.cost} ⭐)</button>`;
+      actionHTML = `<button type="button" class="btn btn-quiet btn-sm" ${canBuy ? "" : "disabled"}>Canjear (${acc.cost})</button>`;
     }
 
     card.innerHTML = `
-      <span class="acc-emoji">${acc.emoji}</span>
-      <strong>${acc.name}</strong>
-      ${btnHTML}
+      ${renderAccessoryPreviewSVG(acc.id)}
+      <span class="acc-token-name">${acc.name}</span>
+      ${actionHTML}
     `;
 
-    const actionBtn = card.querySelector("button");
-    actionBtn.addEventListener("click", () => {
+    card.querySelector("button").addEventListener("click", () => {
       if (unlocked) {
         state.equippedAccessory = acc.id;
       } else if (state.stars >= acc.cost) {
@@ -550,7 +741,6 @@ function renderWardrobe() {
   });
 }
 
-/* ---------- Reporte para Papás y Maestros ---------- */
 function renderReport() {
   const t = state.telemetry;
   const pet = getPet();
@@ -558,38 +748,36 @@ function renderReport() {
   const avgSec = t.totalCompleted > 0 ? (t.totalTimeSec / t.totalCompleted).toFixed(1) : "0.0";
 
   document.getElementById("report-companion-strip").innerHTML = `
-    ${renderPetHTML("sm")}
+    <div class="dossier-profile-avatar">${renderCompanionWithOutfit()}</div>
     <div>
-      <strong>Perfil: ${state.ageGroup === "grandes" ? "Grandes (7 a 9 años)" : "Pequeños (4 a 6 años)"}</strong>
-      <p class="small-label">Compañero activo: ${pet.name} · Estrellas ganadas: ${state.totalStarsEarned} ⭐ · Disponibles: ${state.stars} ⭐</p>
+      <strong>${state.ageGroup === "grandes" ? "Etapa Explorador (7 a 9 años)" : "Etapa Semilla (4 a 6 años)"}</strong>
+      <p class="micro-label">Guía activo: ${pet.name} · Ganadas: ${state.totalStarsEarned} · Disponibles: ${state.stars}</p>
     </div>
   `;
 
-  // KPIs
   document.getElementById("report-kpis").innerHTML = `
-    <div class="kpi-card">
-      <span class="kpi-label">Precisión al 1er intento</span>
-      <span class="kpi-value">${precision}%</span>
-      <span class="small-label">${t.firstTryCorrect} de ${t.totalCompleted} retos</span>
+    <div class="ledger-cell">
+      <dt class="ledger-term">1er intento</dt>
+      <dd class="ledger-figure">${precision}%</dd>
+      <dd class="ledger-note">${t.firstTryCorrect} de ${t.totalCompleted} pasos</dd>
     </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Ritmo promedio</span>
-      <span class="kpi-value">${avgSec} s</span>
-      <span class="small-label">Informativo (sin presión)</span>
+    <div class="ledger-cell">
+      <dt class="ledger-term">Ritmo natural</dt>
+      <dd class="ledger-figure">${avgSec} s</dd>
+      <dd class="ledger-note">Sin reloj visible</dd>
     </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Apoyo auditivo</span>
-      <span class="kpi-value">${t.normalAudioCount} 🔊 / ${t.slowAudioCount} 🐢</span>
-      <span class="small-label">Normal vs. Despacito</span>
+    <div class="ledger-cell">
+      <dt class="ledger-term">Escuchas</dt>
+      <dd class="ledger-figure">${t.normalAudioCount} / ${t.slowAudioCount}</dd>
+      <dd class="ledger-note">Normal vs. Despacito</dd>
     </div>
-    <div class="kpi-card">
-      <span class="kpi-label">Pistas utilizadas</span>
-      <span class="kpi-value">${t.hintsUsed} 💡</span>
-      <span class="small-label">Autonomía asistida</span>
+    <div class="ledger-cell">
+      <dt class="ledger-term">Pistas abiertas</dt>
+      <dd class="ledger-figure">${t.hintsUsed}</dd>
+      <dd class="ledger-note">Apoyo autónomo</dd>
     </div>
   `;
 
-  // Barras por habilidad
   const barsEl = document.getElementById("report-bars");
   barsEl.innerHTML = "";
   GAMES_META.forEach((g) => {
@@ -597,71 +785,74 @@ function renderReport() {
     const pct = s.completed > 0 ? Math.min(100, Math.round((s.firstTry / s.completed) * 100)) : 0;
     const tone = pct >= 80 ? "high" : pct >= 55 ? "mid" : "";
     const row = document.createElement("div");
+    row.className = "skill-row";
     row.innerHTML = `
-      <div class="bar-row-top">
-        <span>${g.emoji} ${g.title}</span>
-        <span>${s.completed > 0 ? `${pct}% (${s.firstTry}/${s.completed})` : "Sin jugar aún"}</span>
-      </div>
-      <div class="bar-track">
-        <div class="bar-fill ${tone}" style="width:${pct}%"></div>
+      <span class="skill-row-icon">${renderGameEmblemSVG(g.id)}</span>
+      <div>
+        <div class="skill-row-top">
+          <span>${g.title}</span>
+          <span class="skill-row-stat">${s.completed > 0 ? `${pct}% (${s.firstTry}/${s.completed} al 1er intento)` : "Pendiente de explorar"}</span>
+        </div>
+        <div class="skill-track" role="progressbar" aria-label="${g.title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+          <div class="skill-fill ${tone}" style="width:${pct}%"></div>
+        </div>
       </div>
     `;
     barsEl.appendChild(row);
   });
 
-  // Análisis y recomendaciones
   const analysis = [];
   const recs = [];
 
   if (t.totalCompleted === 0) {
-    analysis.push("Aún no hay retos registrados en esta sesión.");
-    recs.push("Completa al menos un minijuego o presiona '⚡ Cargar sesión demo' para ver el análisis completo.");
+    analysis.push("Todavía no se registran estaciones jugadas en este cuaderno.");
+    recs.push("Recorre una estación del sendero o toca «Ver ejemplo» arriba para explorar cómo se ve una sesión completa.");
   } else {
     if (precision >= 80) {
-      analysis.push("Muestra excelente confianza y dominio general en los retos completados.");
+      analysis.push("Muestra seguridad fonológica sostenida en las estaciones recorridas.");
     } else if (precision >= 60) {
-      analysis.push("Avanza a buen ritmo; logra resolver los retos apoyándose en la escucha.");
+      analysis.push("Resuelve los desafíos con buen ritmo cuando se apoya en la repetición auditiva.");
     } else {
-      analysis.push("Requiere acompañamiento pausado y repetición auditiva para afianzar los sonidos.");
+      analysis.push("Se beneficia de pausas tranquilas y varias escuchas antes de elegir ficha.");
     }
 
     if (t.skills.sonido_inicial.errors.length > 0) {
       analysis.push("Algunas dudas al identificar el sonido inicial de ciertas palabras.");
-      recs.push("Jugar al 'Veo, veo' diciendo el sonido inicial alargado (por ejemplo: 'Sss-ol').");
+      recs.push("Jugar al «Veo, veo» alargando el sonido inicial de los objetos (por ejemplo: «Sss-ol»).");
     }
     if (t.skills.rima.errors.length > 0) {
-      analysis.push("Las terminaciones de palabras en rimas aún requieren práctica auditiva.");
-      recs.push("Cantar canciones o inventar parejas de palabras que terminen igual (gato/pato, queso/hueso).");
+      analysis.push("Las terminaciones sonoras en rimas aún se benefician de práctica oral.");
+      recs.push("Inventar parejas de palabras que terminen igual durante trayectos cotidianos (gato/pato, queso/hueso).");
     }
+
     const mirrorErrors = t.skills.letras_espejo.errors;
     if (mirrorErrors.includes("b/d")) {
-      analysis.push("Patrón detectado: confusión frecuente entre letras espejo 'b' y 'd'.");
-      recs.push("En casa: practicar 'b' y 'd' formando una 'cama' con ambos pulgares arriba.");
+      analysis.push("Patrón observado: inversión ocasional entre letras simétricas «b» y «d».");
+      recs.push("Truco corporal en casa: formar una «cama» cerrando ambos puños con los pulgares arriba (mano izquierda «b», derecha «d»).");
     }
     if (mirrorErrors.includes("p/q")) {
-      analysis.push("Patrón detectado: dudas puntuales entre 'p' y 'q'.");
-      recs.push("Reforzar que la letra 'q' siempre camina de la mano de la 'u' (que, qui).");
+      analysis.push("Patrón observado: dudas puntuales al discriminar «p» frente a «q».");
+      recs.push("Recordar con plastilina o trazos en arena que la «q» siempre camina acompañada de la «u» (que, qui).");
     }
     if (t.skills.ordenar_silabas.errors.includes("4_silabas")) {
-      analysis.push("Las palabras largas de 4 sílabas (como mariposa o dinosaurio) requieren mayor pausa.");
-      recs.push("Jugar sin pantalla a separar palabras largas dando aplausos por cada sílaba.");
+      analysis.push("Las palabras polisílabas largas (4 sílabas) requieren segmentación más pausada.");
+      recs.push("Jugar en la sobremesa a separar palabras largas dando una palmada o salto por cada sílaba.");
     } else if (t.skills.ordenar_silabas.errors.includes("3_silabas")) {
       analysis.push("Algunas pausas al ordenar palabras de 3 sílabas.");
       recs.push("Separar palabras cotidianas en voz alta marcando cada sílaba con palmadas.");
     }
     if (t.slowAudioCount >= t.normalAudioCount && t.slowAudioCount > 0) {
-      analysis.push("Aprovecha muy bien el botón de escucha despacito (🐢) como estrategia de apoyo.");
-      recs.push("Mantener sesiones cortas de 5 a 10 minutos diarios usando la lectura pausada.");
+      analysis.push("Utiliza activamente la escucha lenta como herramienta de autorregulación.");
+      recs.push("Mantener lecturas compartidas breves (5 a 10 minutos) articulando las sílabas sin prisa.");
     }
     if (recs.length === 0) {
-      recs.push("Continuar con sesiones breves de 5 minutos y probar el siguiente nivel de minijuegos.");
+      recs.push("Continuar con sesiones breves de 5 minutos celebrando la constancia más que la velocidad.");
     }
   }
 
   document.getElementById("report-analysis").innerHTML = analysis.map((a) => `<li>${a}</li>`).join("");
   document.getElementById("report-recommendations").innerHTML = recs.map((r) => `<li>${r}</li>`).join("");
 
-  // Payload JSON para AWS DynamoDB + Bedrock
   const awsPayload = {
     app: "LetraAmiga",
     fecha_iso: new Date().toISOString(),
@@ -689,14 +880,39 @@ function renderReport() {
   document.getElementById("report-json").textContent = JSON.stringify(awsPayload, null, 2);
 }
 
-/* ---------- Eventos ---------- */
+function setupSettingsDialog() {
+  const dialog = document.getElementById("dialog-settings");
+
+  document.getElementById("btn-open-settings").addEventListener("click", () => {
+    resetConfirmPending = false;
+    document.getElementById("reset-btn-label").textContent = "Reiniciar cuaderno";
+    dialog.showModal();
+  });
+
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const isDialogContent =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!isDialogContent) {
+        dialog.close();
+      }
+    });
+  }
+}
+
 function bindEvents() {
   document.getElementById("btn-start").addEventListener("click", () => {
     profileReturnView = "welcome";
     showView("profile");
   });
+
   document.getElementById("btn-welcome-audio").addEventListener("click", () => {
-    speak("Bienvenido a LetraAmiga. Un espacio seguro para jugar con sonidos y palabras a tu propio ritmo.");
+    speak("Bienvenido a LetraAmiga. Un cuaderno tranquilo para explorar sonidos, sílabas y rimas a tu propio ritmo.");
   });
 
   document.querySelectorAll("[data-age]").forEach((btn) => {
@@ -708,8 +924,21 @@ function bindEvents() {
     });
   });
 
+  document.getElementById("btn-preview-pet-voice").addEventListener("click", () => {
+    const pet = getPet(previewPetId);
+    speak(`Hola, soy ${pet.name}. ${pet.tagline}.`);
+  });
+
+  document.getElementById("btn-confirm-pet").addEventListener("click", () => {
+    state.petId = previewPetId;
+    saveState();
+    const pet = getPet();
+    speak(`¡Listo! Soy ${pet.name}, vamos al sendero.`);
+    showView("hub");
+  });
+
   document.getElementById("btn-back").addEventListener("click", () => {
-    window.speechSynthesis && window.speechSynthesis.cancel();
+    window.speechSynthesis?.cancel();
     if (["game", "wardrobe", "report", "round-complete"].includes(currentView)) {
       showView("hub");
     } else if (currentView === "pet") {
@@ -719,12 +948,19 @@ function bindEvents() {
     }
   });
 
+  document.querySelectorAll("#bottom-dock .dock-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.nav;
+      if (target && target !== currentView) {
+        window.speechSynthesis?.cancel();
+        showView(target);
+      }
+    });
+  });
+
   document.getElementById("btn-hub-speak").addEventListener("click", () => {
     speak(document.getElementById("hub-pet-message").textContent);
   });
-  document.getElementById("btn-open-wardrobe").addEventListener("click", () => showView("wardrobe"));
-  document.getElementById("btn-hub-report").addEventListener("click", () => showView("report"));
-  document.getElementById("btn-open-report").addEventListener("click", () => showView("report"));
 
   document.getElementById("btn-listen-normal").addEventListener("click", () => {
     const q = activeGame && QUESTIONS[activeGame] && QUESTIONS[activeGame][questionIndex];
@@ -750,12 +986,13 @@ function bindEvents() {
     const q = activeGame && QUESTIONS[activeGame] && QUESTIONS[activeGame][questionIndex];
     if (!q) return;
     const hintEl = document.getElementById("game-hint");
-    if (hintEl.classList.contains("hidden")) {
+    if (hintEl.hidden) {
       if (!questionSolved) {
         state.telemetry.hintsUsed += 1;
         saveState();
       }
-      hintEl.classList.remove("hidden");
+      hintEl.hidden = false;
+      document.getElementById("btn-hint").setAttribute("aria-expanded", "true");
     }
     speak(q.hint, true);
   });
@@ -765,7 +1002,6 @@ function bindEvents() {
   document.getElementById("btn-complete-wardrobe").addEventListener("click", () => showView("wardrobe"));
   document.getElementById("btn-complete-report").addEventListener("click", () => showView("report"));
 
-  // Reporte
   document.getElementById("btn-load-demo").addEventListener("click", () => {
     state.telemetry = cloneData(DEMO_TELEMETRY);
     state.totalStarsEarned = DEMO_TELEMETRY.totalCompleted;
@@ -786,7 +1022,7 @@ function bindEvents() {
 
   document.getElementById("btn-copy-json").addEventListener("click", async () => {
     const text = document.getElementById("report-json").textContent;
-    const btn = document.getElementById("btn-copy-json");
+    const label = document.getElementById("copy-json-label");
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(text);
@@ -800,28 +1036,24 @@ function bindEvents() {
         document.execCommand("copy");
         area.remove();
       }
-      btn.textContent = "✓ Copiado";
+      label.textContent = "Copiado";
     } catch {
-      btn.textContent = "⚠️ No se pudo copiar";
+      label.textContent = "No se pudo copiar";
     }
-    setTimeout(() => (btn.textContent = "📋 Copiar JSON"), 1600);
+    setTimeout(() => {
+      label.textContent = "Copiar JSON";
+    }, 1600);
   });
 
-  // Modal de configuración
-  const modal = document.getElementById("modal-settings");
-  document.getElementById("btn-open-settings").addEventListener("click", () => modal.classList.remove("hidden"));
-  document.getElementById("btn-close-settings").addEventListener("click", () => modal.classList.add("hidden"));
-  modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !modal.classList.contains("hidden")) {
-      modal.classList.add("hidden");
-    }
-  });
+  setupSettingsDialog();
+  const dialog = document.getElementById("dialog-settings");
 
-  document.getElementById("toggle-dark").addEventListener("change", (e) => {
-    state.settings.dark = e.target.checked;
-    saveState();
-    applySettings();
+  document.querySelectorAll("#theme-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.settings.theme = btn.dataset.themeChoice;
+      saveState();
+      applySettings();
+    });
   });
 
   document.getElementById("toggle-spacing").addEventListener("change", (e) => {
@@ -832,7 +1064,9 @@ function bindEvents() {
 
   document.getElementById("toggle-mute").addEventListener("change", (e) => {
     state.settings.mute = e.target.checked;
-    if (e.target.checked && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (e.target.checked && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
     saveState();
   });
 
@@ -845,32 +1079,41 @@ function bindEvents() {
   });
 
   document.getElementById("btn-change-pet").addEventListener("click", () => {
-    modal.classList.add("hidden");
+    dialog.close();
     petReturnView = state.ageGroup ? "hub" : "profile";
     showView("pet");
   });
 
   document.getElementById("btn-change-age").addEventListener("click", () => {
-    modal.classList.add("hidden");
+    dialog.close();
     profileReturnView = state.ageGroup ? "hub" : "welcome";
     showView("profile");
   });
 
   document.getElementById("btn-reset-all").addEventListener("click", () => {
-    if (!window.confirm("¿Seguro que quieres reiniciar todo el progreso, estrellas y accesorios?")) return;
+    const label = document.getElementById("reset-btn-label");
+    if (!resetConfirmPending) {
+      resetConfirmPending = true;
+      label.textContent = "Toca otra vez para confirmar";
+      clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = setTimeout(() => {
+        resetConfirmPending = false;
+        label.textContent = "Reiniciar cuaderno";
+      }, 3500);
+      return;
+    }
+    clearTimeout(resetConfirmTimer);
+    resetConfirmPending = false;
+    label.textContent = "Reiniciar cuaderno";
     state = cloneData(DEFAULT_STATE);
     saveState();
     applySettings();
-    modal.classList.add("hidden");
+    dialog.close();
     showView("welcome");
   });
 }
 
-/* ---------- Inicio ---------- */
-const heroBaconImg = document.getElementById("hero-bacon-img");
-if (heroBaconImg && typeof BACON_HERO_IMG !== "undefined") {
-  heroBaconImg.src = BACON_HERO_IMG;
-}
+hydrateStaticSVGs();
 applySettings();
 bindEvents();
-showView(state.ageGroup ? "hub" : "welcome");
+showView(state.ageGroup ? "hub" : "welcome", { initial: true });
