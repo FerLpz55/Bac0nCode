@@ -24,11 +24,16 @@
       </div>
     </header>
 
+    <main id="app-main">
     <!-- VISTA 1: BIENVENIDA -->
-    <main class="view active" id="view-welcome">
+    <section class="view active" id="view-welcome">
       <section class="card center-card">
         <div class="hero-badge">Espacio seguro · Sin relojes · A tu ritmo</div>
-        <div class="hero-emoji" aria-hidden="true">🌱✨</div>
+        <div class="hero-emoji">
+          <span aria-hidden="true">🌱</span>
+          <img id="hero-bacon-img" alt="Bacon, mascota de LetraAmiga" class="hero-bacon" />
+          <span aria-hidden="true">✨</span>
+        </div>
         <h1>Bienvenido a LetraAmiga</h1>
         <p class="subtitle">
           Un lugar tranquilo para jugar con sonidos, rimas y palabras junto a tu compañero favorito.
@@ -39,10 +44,10 @@
           <button class="btn btn-soft" id="btn-welcome-audio">🔊 Escuchar bienvenida</button>
         </div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 2: SELECTOR DE EDAD -->
-    <main class="view" id="view-profile">
+    <section class="view" id="view-profile">
       <section class="card center-card">
         <h2>¿Cuántos años tienes?</h2>
         <p class="subtitle">Esto adapta los juegos y palabras para que sean divertidos para ti.</p>
@@ -59,19 +64,19 @@
           </button>
         </div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 3: SELECTOR DE COMPAÑERO -->
-    <main class="view" id="view-pet">
+    <section class="view" id="view-pet">
       <section class="card center-card">
         <h2>Elige a tu compañero de aventura</h2>
         <p class="subtitle">Te acompañará en cada reto y podrás vestirlo con accesorios.</p>
         <div class="pet-grid" id="pet-grid"></div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 4: HUB PRINCIPAL (JARDÍN DE LETRAS) -->
-    <main class="view" id="view-hub">
+    <section class="view" id="view-hub">
       <section class="card hub-hero">
         <div class="hub-pet-stage" id="hub-pet-stage"></div>
         <div class="hub-speech">
@@ -91,10 +96,10 @@
         </div>
         <div class="games-grid" id="games-grid"></div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 5: MINIJUEGO -->
-    <main class="view" id="view-game">
+    <section class="view" id="view-game">
       <section class="card game-card">
         <div class="game-header">
           <div>
@@ -137,10 +142,10 @@
           <button class="btn btn-primary btn-lg" id="btn-next-question">Siguiente reto →</button>
         </div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 6: RESUMEN DE RONDA -->
-    <main class="view" id="view-round-complete">
+    <section class="view" id="view-round-complete">
       <section class="card center-card">
         <div class="celebration-pet" id="complete-pet-stage"></div>
         <h2>¡Ronda completada! 🎉</h2>
@@ -155,10 +160,10 @@
           <button class="btn btn-soft" id="btn-complete-report">📊 Ver reporte</button>
         </div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 7: ARMARIO DE ACCESORIOS -->
-    <main class="view" id="view-wardrobe">
+    <section class="view" id="view-wardrobe">
       <section class="card">
         <div class="section-header">
           <h2>👒 Armario de Accesorios</h2>
@@ -167,10 +172,10 @@
         <div class="wardrobe-preview" id="wardrobe-pet-stage"></div>
         <div class="accessories-grid" id="accessories-grid"></div>
       </section>
-    </main>
+    </section>
 
     <!-- VISTA 8: REPORTE PARA PAPÁS Y MAESTROS -->
-    <main class="view" id="view-report">
+    <section class="view" id="view-report">
       <section class="card report-card">
         <div class="report-header">
           <div>
@@ -222,6 +227,7 @@
           <pre class="json-preview" id="report-json"></pre>
         </div>
       </section>
+    </section>
     </main>
   </div>
 

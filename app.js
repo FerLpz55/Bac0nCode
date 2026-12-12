@@ -8,6 +8,7 @@ const DEFAULT_STATE = {
   ageGroup: null,
   petId: "bacon",
   stars: 0,
+  totalStarsEarned: 0,
   unlockedAccessories: ["none"],
   equippedAccessory: "none",
   settings: {
@@ -37,31 +38,101 @@ let currentView = "welcome";
 let activeGame = null;
 let questionIndex = 0;
 let hadErrorOnCurrent = false;
+let questionSolved = false;
 let questionStartMs = 0;
 let roundStars = 0;
 let selectedSyllables = [];
+let petReturnView = "profile";
+let profileReturnView = "welcome";
+
+/* ---------- Utilidades ---------- */
+function cloneData(value) {
+  return typeof structuredClone === "function"
+    ? structuredClone(value)
+    : JSON.parse(JSON.stringify(value));
+}
+
+function normalizeAnswer(value) {
+  return String(value ?? "").trim().normalize("NFC").toLowerCase();
+}
+
+function shuffleArray(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function getSpentStars(unlockedIds) {
+  if (!Array.isArray(unlockedIds)) return 0;
+  return unlockedIds.reduce((sum, id) => {
+    const acc = ACCESSORIES.find((a) => a.id === id);
+    return sum + (acc ? acc.cost : 0);
+  }, 0);
+}
 
 /* ---------- Persistencia ---------- */
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_STATE);
+    if (!raw) return cloneData(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
+    const base = cloneData(DEFAULT_STATE);
+    const parsedSkills = (parsed.telemetry && parsed.telemetry.skills) || {};
+    const skills = {};
+    Object.keys(base.telemetry.skills).forEach((key) => {
+      const s = parsedSkills[key] || {};
+      const completed = Math.max(0, Number(s.completed) || 0);
+      const firstTry = Math.min(completed, Math.max(0, Number(s.firstTry) || 0));
+      skills[key] = {
+        completed,
+        firstTry,
+        errors: Array.isArray(s.errors) ? [...s.errors] : []
+      };
+    });
+
+    const unlockedAccessories = Array.isArray(parsed.unlockedAccessories)
+      ? Array.from(new Set(["none", ...parsed.unlockedAccessories]))
+      : ["none"];
+    const stars = Math.max(0, Number(parsed.stars) || 0);
+    const spentStars = getSpentStars(unlockedAccessories);
+    const totalCompleted = Math.max(0, Number(parsed.telemetry && parsed.telemetry.totalCompleted) || 0);
+    const firstTryCorrect = Math.min(
+      totalCompleted,
+      Math.max(0, Number(parsed.telemetry && parsed.telemetry.firstTryCorrect) || 0)
+    );
+    const totalStarsEarned = Math.max(
+      Number(parsed.totalStarsEarned) || 0,
+      stars + spentStars,
+      totalCompleted
+    );
+
     return {
-      ...structuredClone(DEFAULT_STATE),
+      ...base,
       ...parsed,
-      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
+      stars,
+      totalStarsEarned,
+      unlockedAccessories,
+      equippedAccessory: unlockedAccessories.includes(parsed.equippedAccessory)
+        ? parsed.equippedAccessory
+        : "none",
+      settings: { ...base.settings, ...(parsed.settings || {}) },
       telemetry: {
-        ...structuredClone(DEFAULT_STATE.telemetry),
+        ...base.telemetry,
         ...(parsed.telemetry || {}),
-        skills: {
-          ...structuredClone(DEFAULT_STATE.telemetry.skills),
-          ...((parsed.telemetry && parsed.telemetry.skills) || {})
-        }
+        totalCompleted,
+        firstTryCorrect,
+        totalTimeSec: Math.max(0, Number(parsed.telemetry && parsed.telemetry.totalTimeSec) || 0),
+        normalAudioCount: Math.max(0, Number(parsed.telemetry && parsed.telemetry.normalAudioCount) || 0),
+        slowAudioCount: Math.max(0, Number(parsed.telemetry && parsed.telemetry.slowAudioCount) || 0),
+        hintsUsed: Math.max(0, Number(parsed.telemetry && parsed.telemetry.hintsUsed) || 0),
+        skills
       }
     };
   } catch {
-    return structuredClone(DEFAULT_STATE);
+    return cloneData(DEFAULT_STATE);
   }
 }
 
@@ -219,6 +290,7 @@ function renderQuestion() {
   const pet = getPet();
 
   hadErrorOnCurrent = false;
+  questionSolved = false;
   selectedSyllables = [];
   questionStartMs = Date.now();
 
@@ -226,7 +298,9 @@ function renderQuestion() {
   document.getElementById("game-progress").textContent = `Reto ${questionIndex + 1} de ${list.length}`;
   document.getElementById("game-progress-fill").style.width = `${(questionIndex / list.length) * 100}%`;
 
-  document.getElementById("game-pet-stage").innerHTML = renderPetHTML("sm");
+  const petStage = document.getElementById("game-pet-stage");
+  petStage.classList.remove("bounce");
+  petStage.innerHTML = renderPetHTML("sm");
   document.getElementById("game-pet-bubble").textContent =
     `Escucha con calma, ${pet.name} está contigo.`;
 
@@ -240,6 +314,8 @@ function renderQuestion() {
   const feedback = document.getElementById("game-feedback");
   feedback.className = "feedback-banner hidden";
   document.getElementById("game-next-wrap").classList.add("hidden");
+  document.getElementById("btn-next-question").textContent =
+    questionIndex + 1 < list.length ? "Siguiente reto →" : "Ver resumen 🎉";
 
   const syllableWrap = document.getElementById("syllable-answer");
   const optionsEl = document.getElementById("game-options");
@@ -248,7 +324,15 @@ function renderQuestion() {
   if (activeGame === "ordenar_silabas") {
     syllableWrap.classList.remove("hidden");
     renderSyllableSlots();
-    q.syllables.forEach((syl, idx) => {
+    let scrambled = q.syllables;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const candidate = shuffleArray(q.syllables);
+      if (candidate.map(normalizeAnswer).join("-") !== q.answer.map(normalizeAnswer).join("-")) {
+        scrambled = candidate;
+        break;
+      }
+    }
+    scrambled.forEach((syl, idx) => {
       const btn = document.createElement("button");
       btn.className = "option-btn";
       btn.textContent = syl;
@@ -258,7 +342,7 @@ function renderQuestion() {
     });
   } else {
     syllableWrap.classList.add("hidden");
-    q.options.forEach((opt) => {
+    shuffleArray(q.options).forEach((opt) => {
       const isObj = typeof opt === "object";
       const label = isObj ? opt.label : opt;
       const btn = document.createElement("button");
@@ -275,14 +359,17 @@ function renderQuestion() {
 }
 
 function handleChoicePick(chosen, btn, q) {
+  if (questionSolved || btn.disabled) return;
   const pet = getPet();
-  if (chosen === q.correct) {
+  if (normalizeAnswer(chosen) === normalizeAnswer(q.correct)) {
     btn.classList.add("correct");
     disableAllOptions();
     finishQuestionSuccess(q);
   } else {
     hadErrorOnCurrent = true;
+    btn.disabled = true;
     btn.classList.add("try-again", "shake-gentle");
+    btn.addEventListener("animationend", () => btn.classList.remove("shake-gentle"), { once: true });
     state.telemetry.skills[activeGame].errors.push(q.tag);
     saveState();
     showFeedback(pet.encourage, "gentle");
@@ -291,23 +378,31 @@ function handleChoicePick(chosen, btn, q) {
 }
 
 function handleSyllablePick(syl, btn, q) {
+  if (questionSolved || btn.disabled || selectedSyllables.length >= q.answer.length) return;
   btn.disabled = true;
   selectedSyllables.push({ syl, btn });
   renderSyllableSlots();
 
-  if (selectedSyllables.length === q.answer.length) {
-    const attempt = selectedSyllables.map((s) => s.syl).join("-");
-    const expected = q.answer.join("-");
-    const pet = getPet();
-    if (attempt === expected) {
-      finishQuestionSuccess(q);
-    } else {
-      hadErrorOnCurrent = true;
-      state.telemetry.skills[activeGame].errors.push(q.tag);
-      saveState();
-      showFeedback("¡Casi! Toca las sílabas de arriba para cambiarlas o escucha despacito.", "gentle");
-      speak(pet.encourage, false);
-    }
+  if (selectedSyllables.length < q.answer.length) {
+    document.getElementById("game-feedback").className = "feedback-banner hidden";
+    return;
+  }
+
+  const attemptSeq = selectedSyllables.map((s) => normalizeAnswer(s.syl)).join("-");
+  const expectedSeq = q.answer.map((s) => normalizeAnswer(s)).join("-");
+  const attemptWord = selectedSyllables.map((s) => normalizeAnswer(s.syl)).join("");
+  const expectedWord = normalizeAnswer(q.word);
+  const pet = getPet();
+
+  if (attemptSeq === expectedSeq || attemptWord === expectedWord) {
+    disableAllOptions();
+    finishQuestionSuccess(q);
+  } else {
+    hadErrorOnCurrent = true;
+    state.telemetry.skills[activeGame].errors.push(q.tag);
+    saveState();
+    showFeedback("¡Casi! Toca las sílabas de arriba para cambiarlas o escucha despacito.", "gentle");
+    speak(pet.encourage, false);
   }
 }
 
@@ -322,12 +417,17 @@ function renderSyllableSlots() {
     const chip = document.createElement("button");
     chip.className = "syllable-chip";
     chip.textContent = item.syl;
-    chip.title = "Toca para quitar";
-    chip.addEventListener("click", () => {
-      item.btn.disabled = false;
-      selectedSyllables.splice(index, 1);
-      renderSyllableSlots();
-    });
+    chip.disabled = questionSolved;
+    chip.title = questionSolved ? "" : "Toca para quitar";
+    if (!questionSolved) {
+      chip.addEventListener("click", () => {
+        if (questionSolved) return;
+        item.btn.disabled = false;
+        selectedSyllables.splice(index, 1);
+        document.getElementById("game-feedback").className = "feedback-banner hidden";
+        renderSyllableSlots();
+      });
+    }
     slots.appendChild(chip);
   });
 }
@@ -343,10 +443,15 @@ function showFeedback(text, type) {
 }
 
 function finishQuestionSuccess(q) {
+  if (questionSolved) return;
+  questionSolved = true;
+
   const pet = getPet();
+  const list = QUESTIONS[activeGame];
   const elapsedSec = Math.max(1, Math.round((Date.now() - questionStartMs) / 1000));
 
   state.stars += 1;
+  state.totalStarsEarned += 1;
   roundStars += 1;
   state.telemetry.totalCompleted += 1;
   state.telemetry.totalTimeSec += elapsedSec;
@@ -358,8 +463,18 @@ function finishQuestionSuccess(q) {
   }
   saveState();
 
+  if (activeGame === "ordenar_silabas") {
+    renderSyllableSlots();
+  }
+
   document.getElementById("star-count").textContent = state.stars;
-  document.getElementById("game-pet-stage").classList.add("bounce");
+  document.getElementById("game-progress-fill").style.width = `${((questionIndex + 1) / list.length) * 100}%`;
+
+  const petStage = document.getElementById("game-pet-stage");
+  petStage.classList.remove("bounce");
+  void petStage.offsetWidth;
+  petStage.classList.add("bounce");
+
   document.getElementById("game-pet-bubble").textContent = pet.cheer;
   showFeedback(`⭐ ¡Muy bien! ${q.word} — ${pet.cheer}`, "success");
   document.getElementById("game-next-wrap").classList.remove("hidden");
@@ -369,15 +484,18 @@ function finishQuestionSuccess(q) {
 }
 
 function nextQuestion() {
+  if (!questionSolved) return;
+  questionSolved = false;
   const list = QUESTIONS[activeGame];
   if (questionIndex + 1 < list.length) {
     questionIndex += 1;
     renderQuestion();
   } else {
+    const starLabel = roundStars === 1 ? "1 estrella" : `${roundStars} estrellas`;
     document.getElementById("complete-pet-stage").innerHTML = renderPetHTML("lg");
     document.getElementById("complete-stars").textContent = `+${roundStars} ⭐`;
     document.getElementById("complete-message").textContent =
-      `${getPet().name} está muy orgulloso de tu esfuerzo. ¡Ganaste ${roundStars} estrellas!`;
+      `${getPet().name} está muy orgulloso de tu esfuerzo. ¡Ganaste ${starLabel}!`;
     showView("round-complete");
     triggerConfetti();
   }
@@ -443,7 +561,7 @@ function renderReport() {
     ${renderPetHTML("sm")}
     <div>
       <strong>Perfil: ${state.ageGroup === "grandes" ? "Grandes (7 a 9 años)" : "Pequeños (4 a 6 años)"}</strong>
-      <p class="small-label">Compañero activo: ${pet.name} · Estrellas acumuladas: ${state.stars} ⭐</p>
+      <p class="small-label">Compañero activo: ${pet.name} · Estrellas ganadas: ${state.totalStarsEarned} ⭐ · Disponibles: ${state.stars} ⭐</p>
     </div>
   `;
 
@@ -475,8 +593,8 @@ function renderReport() {
   const barsEl = document.getElementById("report-bars");
   barsEl.innerHTML = "";
   GAMES_META.forEach((g) => {
-    const s = t.skills[g.id];
-    const pct = s.completed > 0 ? Math.round((s.firstTry / s.completed) * 100) : 0;
+    const s = t.skills[g.id] || { completed: 0, firstTry: 0, errors: [] };
+    const pct = s.completed > 0 ? Math.min(100, Math.round((s.firstTry / s.completed) * 100)) : 0;
     const tone = pct >= 80 ? "high" : pct >= 55 ? "mid" : "";
     const row = document.createElement("div");
     row.innerHTML = `
@@ -507,6 +625,14 @@ function renderReport() {
       analysis.push("Requiere acompañamiento pausado y repetición auditiva para afianzar los sonidos.");
     }
 
+    if (t.skills.sonido_inicial.errors.length > 0) {
+      analysis.push("Algunas dudas al identificar el sonido inicial de ciertas palabras.");
+      recs.push("Jugar al 'Veo, veo' diciendo el sonido inicial alargado (por ejemplo: 'Sss-ol').");
+    }
+    if (t.skills.rima.errors.length > 0) {
+      analysis.push("Las terminaciones de palabras en rimas aún requieren práctica auditiva.");
+      recs.push("Cantar canciones o inventar parejas de palabras que terminen igual (gato/pato, queso/hueso).");
+    }
     const mirrorErrors = t.skills.letras_espejo.errors;
     if (mirrorErrors.includes("b/d")) {
       analysis.push("Patrón detectado: confusión frecuente entre letras espejo 'b' y 'd'.");
@@ -519,6 +645,9 @@ function renderReport() {
     if (t.skills.ordenar_silabas.errors.includes("4_silabas")) {
       analysis.push("Las palabras largas de 4 sílabas (como mariposa o dinosaurio) requieren mayor pausa.");
       recs.push("Jugar sin pantalla a separar palabras largas dando aplausos por cada sílaba.");
+    } else if (t.skills.ordenar_silabas.errors.includes("3_silabas")) {
+      analysis.push("Algunas pausas al ordenar palabras de 3 sílabas.");
+      recs.push("Separar palabras cotidianas en voz alta marcando cada sílaba con palmadas.");
     }
     if (t.slowAudioCount >= t.normalAudioCount && t.slowAudioCount > 0) {
       analysis.push("Aprovecha muy bien el botón de escucha despacito (🐢) como estrategia de apoyo.");
@@ -542,6 +671,8 @@ function renderReport() {
       retos_completados: t.totalCompleted,
       aciertos_primer_intento: t.firstTryCorrect,
       precision_pct: precision,
+      estrellas_ganadas: state.totalStarsEarned,
+      estrellas_disponibles: state.stars,
       tiempo_promedio_seg: Number(avgSec),
       audios_normales: t.normalAudioCount,
       audios_despacito: t.slowAudioCount,
@@ -560,7 +691,10 @@ function renderReport() {
 
 /* ---------- Eventos ---------- */
 function bindEvents() {
-  document.getElementById("btn-start").addEventListener("click", () => showView("profile"));
+  document.getElementById("btn-start").addEventListener("click", () => {
+    profileReturnView = "welcome";
+    showView("profile");
+  });
   document.getElementById("btn-welcome-audio").addEventListener("click", () => {
     speak("Bienvenido a LetraAmiga. Un espacio seguro para jugar con sonidos y palabras a tu propio ritmo.");
   });
@@ -569,6 +703,7 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       state.ageGroup = btn.dataset.age;
       saveState();
+      petReturnView = "profile";
       showView("pet");
     });
   });
@@ -578,9 +713,9 @@ function bindEvents() {
     if (["game", "wardrobe", "report", "round-complete"].includes(currentView)) {
       showView("hub");
     } else if (currentView === "pet") {
-      showView(state.ageGroup ? "hub" : "profile");
+      showView(petReturnView);
     } else if (currentView === "profile") {
-      showView("welcome");
+      showView(profileReturnView);
     }
   });
 
@@ -592,25 +727,34 @@ function bindEvents() {
   document.getElementById("btn-open-report").addEventListener("click", () => showView("report"));
 
   document.getElementById("btn-listen-normal").addEventListener("click", () => {
-    const q = QUESTIONS[activeGame][questionIndex];
-    state.telemetry.normalAudioCount += 1;
-    saveState();
+    const q = activeGame && QUESTIONS[activeGame] && QUESTIONS[activeGame][questionIndex];
+    if (!q) return;
+    if (!questionSolved) {
+      state.telemetry.normalAudioCount += 1;
+      saveState();
+    }
     speak(q.audioNormal, false);
   });
 
   document.getElementById("btn-listen-slow").addEventListener("click", () => {
-    const q = QUESTIONS[activeGame][questionIndex];
-    state.telemetry.slowAudioCount += 1;
-    saveState();
+    const q = activeGame && QUESTIONS[activeGame] && QUESTIONS[activeGame][questionIndex];
+    if (!q) return;
+    if (!questionSolved) {
+      state.telemetry.slowAudioCount += 1;
+      saveState();
+    }
     speak(q.audioSlow, true);
   });
 
   document.getElementById("btn-hint").addEventListener("click", () => {
-    const q = QUESTIONS[activeGame][questionIndex];
+    const q = activeGame && QUESTIONS[activeGame] && QUESTIONS[activeGame][questionIndex];
+    if (!q) return;
     const hintEl = document.getElementById("game-hint");
     if (hintEl.classList.contains("hidden")) {
-      state.telemetry.hintsUsed += 1;
-      saveState();
+      if (!questionSolved) {
+        state.telemetry.hintsUsed += 1;
+        saveState();
+      }
       hintEl.classList.remove("hidden");
     }
     speak(q.hint, true);
@@ -623,8 +767,16 @@ function bindEvents() {
 
   // Reporte
   document.getElementById("btn-load-demo").addEventListener("click", () => {
-    state.telemetry = structuredClone(DEMO_TELEMETRY);
-    state.stars = Math.max(state.stars, 12);
+    state.telemetry = cloneData(DEMO_TELEMETRY);
+    state.totalStarsEarned = DEMO_TELEMETRY.totalCompleted;
+    const spent = getSpentStars(state.unlockedAccessories);
+    if (spent <= state.totalStarsEarned) {
+      state.stars = state.totalStarsEarned - spent;
+    } else {
+      state.unlockedAccessories = ["none"];
+      state.equippedAccessory = "none";
+      state.stars = state.totalStarsEarned;
+    }
     saveState();
     document.getElementById("star-count").textContent = state.stars;
     renderReport();
@@ -634,9 +786,24 @@ function bindEvents() {
 
   document.getElementById("btn-copy-json").addEventListener("click", async () => {
     const text = document.getElementById("report-json").textContent;
-    await navigator.clipboard.writeText(text);
     const btn = document.getElementById("btn-copy-json");
-    btn.textContent = "✓ Copiado";
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+      }
+      btn.textContent = "✓ Copiado";
+    } catch {
+      btn.textContent = "⚠️ No se pudo copiar";
+    }
     setTimeout(() => (btn.textContent = "📋 Copiar JSON"), 1600);
   });
 
@@ -645,6 +812,11 @@ function bindEvents() {
   document.getElementById("btn-open-settings").addEventListener("click", () => modal.classList.remove("hidden"));
   document.getElementById("btn-close-settings").addEventListener("click", () => modal.classList.add("hidden"));
   modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+      modal.classList.add("hidden");
+    }
+  });
 
   document.getElementById("toggle-dark").addEventListener("change", (e) => {
     state.settings.dark = e.target.checked;
@@ -674,16 +846,19 @@ function bindEvents() {
 
   document.getElementById("btn-change-pet").addEventListener("click", () => {
     modal.classList.add("hidden");
+    petReturnView = state.ageGroup ? "hub" : "profile";
     showView("pet");
   });
 
   document.getElementById("btn-change-age").addEventListener("click", () => {
     modal.classList.add("hidden");
+    profileReturnView = state.ageGroup ? "hub" : "welcome";
     showView("profile");
   });
 
   document.getElementById("btn-reset-all").addEventListener("click", () => {
-    state = structuredClone(DEFAULT_STATE);
+    if (!window.confirm("¿Seguro que quieres reiniciar todo el progreso, estrellas y accesorios?")) return;
+    state = cloneData(DEFAULT_STATE);
     saveState();
     applySettings();
     modal.classList.add("hidden");
@@ -692,6 +867,10 @@ function bindEvents() {
 }
 
 /* ---------- Inicio ---------- */
+const heroBaconImg = document.getElementById("hero-bacon-img");
+if (heroBaconImg && typeof BACON_HERO_IMG !== "undefined") {
+  heroBaconImg.src = BACON_HERO_IMG;
+}
 applySettings();
 bindEvents();
 showView(state.ageGroup ? "hub" : "welcome");
