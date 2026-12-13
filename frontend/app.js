@@ -386,6 +386,22 @@ function triggerConfetti() {
   }
 }
 
+function syncThemeColorMeta() {
+  const lightMeta = document.getElementById("meta-theme-light");
+  const darkMeta = document.getElementById("meta-theme-dark");
+  if (!lightMeta || !darkMeta) return;
+  if (state.settings.theme === "dark") {
+    lightMeta.content = "#171C23";
+    darkMeta.content = "#171C23";
+  } else if (state.settings.theme === "light") {
+    lightMeta.content = "#F6F0E4";
+    darkMeta.content = "#F6F0E4";
+  } else {
+    lightMeta.content = "#F6F0E4";
+    darkMeta.content = "#171C23";
+  }
+}
+
 function applySettings() {
   const root = document.documentElement;
   if (state.settings.theme === "light" || state.settings.theme === "dark") {
@@ -393,6 +409,7 @@ function applySettings() {
   } else {
     delete root.dataset.theme;
   }
+  syncThemeColorMeta();
 
   document.body.classList.toggle("extra-spacing", state.settings.extraSpacing);
   document.body.classList.remove("size-large", "size-xlarge");
@@ -1223,14 +1240,22 @@ function bindEvents() {
     }
     if (!lastAwsPayload) return;
     label.textContent = "Guardando…";
+    if (!navigator.onLine) {
+      queueOfflineSession(lastAwsPayload);
+      label.textContent = "En cola offline";
+      statusEl.textContent = "Sin internet: la sesión se guardará en DynamoDB automáticamente al volver la conexión.";
+      setTimeout(() => { label.textContent = "Guardar en DynamoDB"; }, 2200);
+      return;
+    }
     try {
       const res = await LetraAmigaAWS.saveSession(lastAwsPayload);
       lastSavedSessionId = res.sessionId || null;
       label.textContent = "Guardado";
       statusEl.textContent = `Sesión guardada en DynamoDB (${res.sessionId}).`;
     } catch (err) {
-      label.textContent = "Error al guardar";
-      statusEl.textContent = `No se pudo guardar en DynamoDB: ${err.message}`;
+      queueOfflineSession(lastAwsPayload);
+      label.textContent = "En cola offline";
+      statusEl.textContent = `Guardada en cola local para reintento (${err.message}).`;
     }
     setTimeout(() => {
       label.textContent = "Guardar en DynamoDB";
@@ -1331,8 +1356,124 @@ function bindEvents() {
   });
 }
 
+const PENDING_SYNC_KEY = "letra_amiga_pending_sync_v1";
+
+function queueOfflineSession(payload) {
+  try {
+    const queue = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || "[]");
+    queue.push(payload);
+    localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(queue.slice(-10)));
+  } catch {
+    // Ignorar si localStorage está lleno
+  }
+}
+
+async function flushOfflineSessions() {
+  if (!navigator.onLine || typeof LetraAmigaAWS === "undefined" || !LetraAmigaAWS.isConfigured()) {
+    return;
+  }
+  let queue;
+  try {
+    queue = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || "[]");
+  } catch {
+    return;
+  }
+  if (!Array.isArray(queue) || queue.length === 0) return;
+
+  const remaining = [];
+  for (const item of queue) {
+    try {
+      const res = await LetraAmigaAWS.saveSession(item);
+      if (res?.sessionId) lastSavedSessionId = res.sessionId;
+    } catch {
+      remaining.push(item);
+    }
+  }
+  localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(remaining));
+}
+
+function initPWA() {
+  const section = document.getElementById("pwa-install-section");
+  const installBtn = document.getElementById("btn-install-pwa");
+  const updateBtn = document.getElementById("btn-update-pwa");
+  const iosHint = document.getElementById("ios-install-hint");
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  let deferredInstallPrompt = null;
+
+  if (isIos && !isStandalone && section && iosHint) {
+    section.hidden = false;
+    iosHint.hidden = false;
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (section && installBtn && !isStandalone) {
+      section.hidden = false;
+      installBtn.hidden = false;
+    }
+  });
+
+  installBtn?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => null);
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    if (installBtn) installBtn.hidden = true;
+    if (iosHint) iosHint.hidden = true;
+  });
+
+  window.addEventListener("online", flushOfflineSessions);
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("./sw.js")
+        .then((reg) => {
+          const promptUpdate = (worker) => {
+            if (!worker || !section || !updateBtn) return;
+            section.hidden = false;
+            updateBtn.hidden = false;
+            updateBtn.onclick = () => worker.postMessage({ type: "SKIP_WAITING" });
+          };
+          if (reg.waiting) promptUpdate(reg.waiting);
+          reg.addEventListener("updatefound", () => {
+            const nextWorker = reg.installing;
+            nextWorker?.addEventListener("statechange", () => {
+              if (nextWorker.state === "installed" && navigator.serviceWorker.controller) {
+                promptUpdate(nextWorker);
+              }
+            });
+          });
+        })
+        .catch(() => {});
+    });
+
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+  }
+}
+
+function resolveInitialView() {
+  if (!state.ageGroup) return "welcome";
+  const requested = new URLSearchParams(window.location.search).get("view");
+  const allowedViews = new Set(["hub", "wardrobe", "report"]);
+  return allowedViews.has(requested) ? requested : "hub";
+}
+
 hydrateStaticSVGs();
 initBrowserVoices();
 applySettings();
 bindEvents();
-showView(state.ageGroup ? "hub" : "welcome", { initial: true });
+initPWA();
+flushOfflineSessions();
+showView(resolveInitialView(), { initial: true });
