@@ -1,0 +1,57 @@
+{
+  "id": "./",
+  "name": "LetraAmiga — Cuaderno Interactivo para Dislexia",
+  "short_name": "LetraAmiga",
+  "description": "Cuaderno fonológico sin relojes ni castigos para niñas y niños de 4 a 9 años.",
+  "lang": "es-MX",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F0E4",
+  "theme_color": "#F6F0E4",
+  "categories": ["education", "kids", "games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Sendero de Lectura",
+      "short_name": "Sendero",
+      "url": "./?view=hub",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Dossier Familia y Aula",
+      "short_name": "Dossier",
+      "url": "./?view=report",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/portada-mobile.png",
+      "sizes": "750x1624",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Portada editorial del cuaderno fonológico"
+    },
+    {
+      "src": "screenshots/tren-silabas-mobile.png",
+      "sizes": "750x1624",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Estación Tren de Sílabas guiada por voz"
+    },
+    {
+      "src": "screenshots/desktop-wide.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Vista para aula y tablet"
+    }
+  ]
+}

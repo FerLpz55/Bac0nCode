@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <meta name="text-scale" content="scale" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F0E4" id="meta-theme-light" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171C23" id="meta-theme-dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="LetraAmiga" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>LetraAmiga — Cuaderno Interactivo para Dislexia</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23F6F0E4'/%3E%3Cpath d='M6 26.5C6 24 9.5 22.5 18 24.5C26.5 22.5 30 24 30 26.5V11C30 9 26 8 18 10.5C10 8 6 9 6 11V26.5Z' fill='%23FFFDF8' stroke='%231F242D' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M18 10.5V25' stroke='%231F242D' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M18 17C18 12 21.5 7.5 26.5 7C26.5 11.8 23 16 18 17Z' fill='%232E7D60' stroke='%231F242D' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -460,6 +467,18 @@
             <button type="button" class="seg-btn" data-size="large" aria-pressed="false">Grande</button>
             <button type="button" class="seg-btn" data-size="xlarge" aria-pressed="false">Muy grande</button>
           </div>
+        </div>
+        <div class="setting-item column" id="pwa-install-section" hidden>
+          <span class="setting-title">Aplicación sin conexión (PWA)</span>
+          <p class="micro-label" id="ios-install-hint" hidden>
+            En Safari: toca Compartir y luego «Agregar a pantalla de inicio».
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-install-pwa" hidden>
+            <span>Instalar en este dispositivo</span>
+          </button>
+          <button type="button" class="btn btn-quiet btn-sm" id="btn-update-pwa" hidden>
+            <span>Actualizar cuaderno</span>
+          </button>
         </div>
       </div>
 

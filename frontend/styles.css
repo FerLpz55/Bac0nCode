@@ -2035,3 +2035,14 @@ dialog::backdrop {
     padding: 0;
   }
 }
+
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: contain;
+  }
+  #btn-install-pwa,
+  #ios-install-hint {
+    display: none !important;
+  }
+}

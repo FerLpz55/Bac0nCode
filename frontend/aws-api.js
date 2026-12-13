@@ -1,13 +1,7 @@
-/**
- * Cliente HTTP ligero para los servicios Serverless de LetraAmiga en AWS:
- *   - POST /api/speak     -> Amazon Polly (SSML con voz neural es-MX)
- *   - POST /api/sessions  -> Amazon DynamoDB (persistencia de sesiones)
- *   - GET  /api/sessions/:id -> Amazon DynamoDB (consulta de sesión)
- *   - POST /api/analyze   -> Amazon Bedrock (Amazon Nova Lite, orientación pedagógica)
- */
 const LetraAmigaAWS = (() => {
   const audioCache = new Map();
   const MAX_CACHE_ENTRIES = 60;
+  const POLLY_CACHE_NAME = "letra-amiga-polly-v1";
   const sessionWriteTokens = new Map();
   const MAX_WRITE_TOKENS = 20;
 
@@ -68,6 +62,35 @@ const LetraAmigaAWS = (() => {
     audioCache.set(key, audioUrl);
   }
 
+  function buildCacheUrl(cacheKey) {
+    return `https://letraamiga.local/polly/${encodeURIComponent(cacheKey)}`;
+  }
+
+  async function readPersistentAudio(cacheKey) {
+    if (!("caches" in window)) return null;
+    try {
+      const cache = await caches.open(POLLY_CACHE_NAME);
+      const res = await cache.match(buildCacheUrl(cacheKey));
+      if (!res) return null;
+      return await res.text();
+    } catch {
+      return null;
+    }
+  }
+
+  async function writePersistentAudio(cacheKey, audioUrl) {
+    if (!("caches" in window)) return;
+    try {
+      const cache = await caches.open(POLLY_CACHE_NAME);
+      await cache.put(
+        buildCacheUrl(cacheKey),
+        new Response(audioUrl, { headers: { "Content-Type": "text/plain" } })
+      );
+    } catch {
+      // Sin espacio o modo privado restrictivo: continúa usando caché en RAM
+    }
+  }
+
   async function synthesizeSpeech(text, slow = false) {
     const cfg = getConfig();
     if (!isConfigured() || cfg.usePolly === false) {
@@ -79,8 +102,15 @@ const LetraAmigaAWS = (() => {
 
     const voiceId = cfg.pollyVoiceId || "Mia";
     const cacheKey = `${voiceId}::${slow ? "slow" : "normal"}::${normalizedText}`;
+
     if (audioCache.has(cacheKey)) {
       return { audioUrl: audioCache.get(cacheKey), voiceId, cached: true };
+    }
+
+    const persistedUrl = await readPersistentAudio(cacheKey);
+    if (persistedUrl) {
+      rememberAudio(cacheKey, persistedUrl);
+      return { audioUrl: persistedUrl, voiceId, cached: true };
     }
 
     const data = await requestJson("/api/speak", {
@@ -100,6 +130,7 @@ const LetraAmigaAWS = (() => {
     const mime = data.contentType || "audio/mpeg";
     const audioUrl = `data:${mime};base64,${data.audioBase64}`;
     rememberAudio(cacheKey, audioUrl);
+    writePersistentAudio(cacheKey, audioUrl);
 
     return {
       audioUrl,
