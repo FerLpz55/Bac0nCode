@@ -3,25 +3,7 @@ frontend:
   phases:
     build:
       commands:
-        - |
-          if [ -n "${API_BASE_URL:-}" ]; then
-            node -e '
-              const fs = require("fs");
-              const cfg = {
-                apiBaseUrl: (process.env.API_BASE_URL || "").trim(),
-                usePolly: process.env.USE_POLLY !== "false",
-                pollyVoiceId: (process.env.POLLY_VOICE_ID || "Mia").trim(),
-                requestTimeoutMs: 12000
-              };
-              fs.writeFileSync(
-                "frontend/config.js",
-                "window.LETRA_AMIGA_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n"
-              );
-            '
-            echo "frontend/config.js configurado con API_BASE_URL."
-          else
-            echo "API_BASE_URL no definido: publicando en modo estático (Web Speech API + localStorage)."
-          fi
+        - node scripts/amplify-build.mjs
   artifacts:
     baseDirectory: frontend
     files:

@@ -97,10 +97,18 @@ curl https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com/prod/api/health
 
 ### 2. Publicar el frontend en AWS Amplify Hosting
 
-1. Sube este repositorio a GitHub.
-2. En la consola de **AWS Amplify**, selecciona **Create new app** y conecta tu repositorio y rama principal.
-3. Amplify detectará automáticamente [`amplify.yml`](amplify.yml) (publica únicamente `frontend/`) y [`customHttp.yml`](customHttp.yml).
-4. En **Amplify -> Hosting -> Environment variables**, agrega:
-   - `API_BASE_URL` = la URL `ApiBaseUrl` generada por `sam deploy` (opcional: si la omites, la app funciona en modo estático sin backend).
+1. Sube este repositorio a GitHub (la cuenta que conecte AWS Amplify debe tener permisos sobre el repositorio para instalar la GitHub App de AWS Amplify; si trabajas desde un fork, conecta tu propio fork).
+2. En la consola de **AWS Amplify**, selecciona **Create new app** -> **GitHub** y elige la rama `main`.
+3. **Importante:** **NO marques** *"My app is a monorepo"*. Amplify detectará automáticamente [`amplify.yml`](amplify.yml) en la raíz (que ejecuta [`scripts/amplify-build.mjs`](scripts/amplify-build.mjs) y publica únicamente `frontend/`) junto con [`customHttp.yml`](customHttp.yml).
+4. En **Amplify -> Hosting -> Environment variables**, agrega (opcional):
+   - `API_BASE_URL` = la URL `ApiBaseUrl` generada por `sam deploy` (si la omites, la app funciona en modo estático sin backend).
    - `POLLY_VOICE_ID` = `Mia` (opcional).
 5. Lanza un redeploy y (opcionalmente) actualiza el parámetro `AllowedOrigin` en SAM con tu dominio final de Amplify para restringir CORS en producción.
+
+Para probar exactamente el build de Amplify en local antes de hacer `push`:
+
+```bash
+node scripts/amplify-build.mjs
+# Con backend:
+API_BASE_URL=https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com/prod node scripts/amplify-build.mjs
+```
