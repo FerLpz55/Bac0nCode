@@ -74,3 +74,4 @@ if (rawApiBaseUrl) {
 } else {
   console.log("API_BASE_URL no definido: dist/ generado en modo estático (Web Speech API + localStorage).");
 }
+
