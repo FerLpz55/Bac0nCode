@@ -1,0 +1,7 @@
+{
+  "name": "letra-amiga",
+  "deploy": {
+    "build": "node scripts/amplify-build.mjs",
+    "output_directory": "frontend"
+  }
+}

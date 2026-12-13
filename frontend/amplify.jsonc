@@ -1,0 +1,6 @@
+{
+  "name": "letra-amiga",
+  "deploy": {
+    "output_directory": "."
+  }
+}
