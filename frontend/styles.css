@@ -2021,6 +2021,356 @@ dialog::backdrop {
   }
 }
 
+/* ==========================================================================
+   Escritorio editorial (>= 56rem / 896px)
+   Todas las reglas viven dentro de esta media query: el layout mobile-first
+   por debajo de 56rem queda intacto.
+   ========================================================================== */
+@media (min-width: 56rem) {
+  /* --- Marco, cabecera y navegación ------------------------------------- */
+  .app-frame:has(.bottom-dock:not([hidden])) {
+    padding-bottom: 0;
+  }
+
+  .topbar {
+    padding-inline: max(2rem, calc((100% - 68rem) / 2 + 2rem));
+    padding-block: 0.7rem;
+    gap: 1.25rem;
+  }
+
+  .canvas-stage {
+    max-inline-size: 68rem;
+    padding-block: clamp(1.25rem, 2.2vh, 2rem) clamp(1.5rem, 2.8vh, 2.5rem);
+    order: 2;
+  }
+
+  .bottom-dock {
+    order: 1;
+    position: static;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    width: 100%;
+    max-inline-size: 68rem;
+    margin-inline: auto;
+    display: flex;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.2rem 2rem 0.6rem;
+    background: transparent;
+    border: 0;
+    border-block-end: 1px solid var(--hairline);
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .dock-tab {
+    flex-direction: row;
+    width: auto;
+    gap: 0.45rem;
+    padding: 0.42rem 0.95rem;
+    border-radius: 999px;
+    font-size: 0.86rem;
+  }
+
+  /* --- Portada ---------------------------------------------------------- */
+  .cover-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "eyebrow illustration"
+      "title illustration"
+      "lead illustration"
+      "bottom illustration";
+    align-items: start;
+    justify-content: initial;
+    column-gap: clamp(2rem, 4vw, 3.5rem);
+    row-gap: 0.35rem;
+    padding-block: 0.75rem 0.5rem;
+  }
+
+  .cover-top {
+    display: contents;
+    text-align: start;
+  }
+
+  .cover-top > .eyebrow {
+    grid-area: eyebrow;
+    align-self: end;
+    text-align: start;
+  }
+
+  .cover-top > .display-title {
+    grid-area: title;
+    text-align: start;
+  }
+
+  .cover-top > .lead-copy {
+    grid-area: lead;
+    text-align: start;
+  }
+
+  .cover-illustration {
+    grid-area: illustration;
+    align-self: center;
+    justify-self: center;
+    width: 100%;
+    max-inline-size: 31rem;
+    margin: 0;
+  }
+
+  .cover-bottom {
+    grid-area: bottom;
+    align-self: end;
+  }
+
+  .cover-bottom .principles-strip {
+    justify-content: flex-start;
+    margin-bottom: 0.85rem;
+  }
+
+  .cover-bottom .thumb-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    width: 100%;
+    max-inline-size: none;
+    margin-inline: 0;
+  }
+
+  .cover-bottom .thumb-actions .btn {
+    flex: 1 1 12rem;
+  }
+
+  /* --- Selector de etapa ------------------------------------------------ */
+  .stage-bands {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0 clamp(1.5rem, 3vw, 2.5rem);
+    margin-block: auto;
+  }
+
+  .stage-band {
+    height: 100%;
+    padding: 1.5rem 1.25rem;
+  }
+
+  .stage-bands > .ink-rule-slot {
+    align-self: stretch;
+    inline-size: 1px;
+    background: var(--hairline);
+  }
+
+  .stage-bands > .ink-rule-slot .ink-divider {
+    display: none;
+  }
+
+  /* --- Selector de compañero ------------------------------------------- */
+  .pet-picker-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: center;
+    justify-content: initial;
+    gap: 1rem clamp(2.5rem, 5vw, 4rem);
+  }
+
+  .pet-picker-layout .screen-intro {
+    grid-column: 1 / -1;
+    align-self: start;
+  }
+
+  .companion-spotlight {
+    grid-column: 1;
+    padding-block: 1rem;
+  }
+
+  .pet-selector-dock {
+    grid-column: 2;
+  }
+
+  .spotlight-pedestal {
+    width: 15rem;
+    height: 15rem;
+    padding: 1rem;
+  }
+
+  .spotlight-name {
+    font-size: 2rem;
+  }
+
+  .pet-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  /* --- Sendero de Lectura ---------------------------------------------- */
+  .hub-layout {
+    display: grid;
+    grid-template-columns: 20rem minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(2rem, 4vw, 3.5rem);
+  }
+
+  .hub-layout > .ink-rule-slot {
+    display: none;
+  }
+
+  .garden-scene {
+    position: sticky;
+    top: 5.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.15rem;
+    border: 1px solid var(--hairline);
+    border-radius: 1.15rem;
+    background: color-mix(in oklab, var(--surface) 55%, transparent);
+  }
+
+  .garden-avatar {
+    width: 8.5rem;
+    height: 8.5rem;
+  }
+
+  .garden-dialogue {
+    width: 100%;
+  }
+
+  .garden-scene .dialogue-top {
+    justify-content: flex-start;
+  }
+
+  .garden-scene .dialogue-quote {
+    font-size: 1.02rem;
+  }
+
+  .trail-section {
+    min-inline-size: 0;
+  }
+
+  /* --- Tablero de minijuego -------------------------------------------- */
+  .playboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.65rem clamp(2rem, 4vw, 3.25rem);
+    min-block-size: 0;
+  }
+
+  .playboard-top {
+    grid-column: 1 / -1;
+  }
+
+  .playboard-stage {
+    grid-column: 1;
+    align-self: stretch;
+    justify-content: center;
+  }
+
+  .playboard-controls {
+    grid-column: 2;
+    align-self: stretch;
+    justify-content: center;
+    padding-inline-start: clamp(1.5rem, 3vw, 2.75rem);
+    border-inline-start: 1px solid var(--hairline);
+  }
+
+  .focal-pictogram {
+    width: 8rem;
+    height: 8rem;
+  }
+
+  .playboard-stage .prompt-heading {
+    max-inline-size: 24ch;
+  }
+
+  /* --- Vestidor --------------------------------------------------------- */
+  .wardrobe-layout {
+    display: grid;
+    grid-template-columns: minmax(15rem, 0.7fr) minmax(0, 1.5fr);
+    grid-template-areas:
+      "header header"
+      "mirror accessories";
+    align-items: start;
+    gap: 1.25rem clamp(2rem, 4vw, 3.25rem);
+  }
+
+  .wardrobe-header {
+    grid-area: header;
+  }
+
+  .wardrobe-layout > .ink-rule-slot {
+    display: none;
+  }
+
+  .dressing-mirror {
+    grid-area: mirror;
+    position: sticky;
+    top: 5.5rem;
+    padding-block: 1rem;
+  }
+
+  .mirror-avatar {
+    width: 12rem;
+    height: 12rem;
+  }
+
+  .accessories-tray {
+    grid-area: accessories;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+  }
+
+  /* --- Dossier ---------------------------------------------------------- */
+  .dossier {
+    gap: 1.5rem;
+  }
+
+  .dossier-masthead {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .metrics-ledger {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ledger-cell {
+    border-block-end: none;
+    border-inline-end: 1px solid var(--hairline);
+  }
+
+  .ledger-cell:nth-child(2n) {
+    border-inline-end: 1px solid var(--hairline);
+  }
+
+  .ledger-cell:last-child {
+    border-inline-end: none;
+  }
+
+  .dossier-columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+
+  .dossier-column:first-child {
+    padding-inline-end: 1.5rem;
+    border-inline-end: 1px solid var(--hairline);
+  }
+
+  .dossier-column:last-child {
+    padding-inline-start: 1.5rem;
+  }
+}
+
 @media print {
   .no-print,
   .paper-texture {
