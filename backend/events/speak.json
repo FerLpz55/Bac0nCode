@@ -6,5 +6,5 @@
     }
   },
   "rawPath": "/api/speak",
-  "body": "{\"text\":\"¿Qué palabra empieza con el sonido M, como manzana?\",\"slow\":true,\"voiceId\":\"Mia\"}"
+  "body": "{\"text\":\"Escucha: MANZANA. ¿Con qué sonido empieza?\",\"slow\":true,\"voiceId\":\"Mia\"}"
 }

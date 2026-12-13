@@ -8,6 +8,8 @@
 const LetraAmigaAWS = (() => {
   const audioCache = new Map();
   const MAX_CACHE_ENTRIES = 60;
+  const sessionWriteTokens = new Map();
+  const MAX_WRITE_TOKENS = 20;
 
   function getConfig() {
     return window.LETRA_AMIGA_CONFIG || {};
@@ -106,11 +108,24 @@ const LetraAmigaAWS = (() => {
     };
   }
 
+  function rememberWriteToken(sessionId, writeToken) {
+    if (!sessionId || !writeToken) return;
+    if (sessionWriteTokens.size >= MAX_WRITE_TOKENS) {
+      const oldestKey = sessionWriteTokens.keys().next().value;
+      sessionWriteTokens.delete(oldestKey);
+    }
+    sessionWriteTokens.set(sessionId, writeToken);
+  }
+
   async function saveSession(payload) {
-    return requestJson("/api/sessions", {
+    const result = await requestJson("/api/sessions", {
       method: "POST",
       body: payload
     });
+    if (result?.sessionId && result?.writeToken) {
+      rememberWriteToken(result.sessionId, result.writeToken);
+    }
+    return result;
   }
 
   async function getSession(sessionId) {
@@ -120,9 +135,22 @@ const LetraAmigaAWS = (() => {
   }
 
   async function analyzeDossier(payload) {
+    let outgoingPayload = payload;
+    if (
+      payload &&
+      typeof payload === "object" &&
+      payload.sessionId &&
+      !payload.writeToken &&
+      sessionWriteTokens.has(payload.sessionId)
+    ) {
+      outgoingPayload = {
+        ...payload,
+        writeToken: sessionWriteTokens.get(payload.sessionId)
+      };
+    }
     return requestJson("/api/analyze", {
       method: "POST",
-      body: payload,
+      body: outgoingPayload,
       timeoutMs: 25000
     });
   }

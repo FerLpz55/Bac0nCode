@@ -61,6 +61,9 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: !Ref StageName
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 15
       CorsConfiguration:
         AllowOrigins:
           - !Ref AllowedOrigin

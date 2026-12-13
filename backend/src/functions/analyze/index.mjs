@@ -1,7 +1,19 @@
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { jsonResponse, parseJsonBody } from "../../lib/http.mjs";
+import {
+  jsonResponse,
+  MAX_BODY_BYTES,
+  parseJsonBody,
+  RequestBodyError
+} from "../../lib/http.mjs";
+import {
+  hashWriteToken,
+  isValidSessionId,
+  isValidWriteTokenFormat,
+  validateSessionPayload,
+  ValidationError
+} from "../../lib/validation.mjs";
 
 const bedrock = new BedrockRuntimeClient({});
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
@@ -41,22 +53,42 @@ function extractJsonObject(rawText) {
 export async function handler(event) {
   let body;
   try {
-    body = parseJsonBody(event);
-  } catch {
-    return jsonResponse(400, { error: "El cuerpo JSON no es válido." });
+    body = parseJsonBody(event, MAX_BODY_BYTES);
+  } catch (err) {
+    const status = err instanceof RequestBodyError ? err.statusCode : 400;
+    return jsonResponse(status, { error: err.message || "El cuerpo JSON no es válido." });
   }
 
-  if (!body || typeof body !== "object" || !body.resumen) {
-    return jsonResponse(400, {
-      error: "Payload incompleto: se esperaba el objeto 'resumen' del dossier."
-    });
+  let validated;
+  try {
+    validated = validateSessionPayload(body);
+  } catch (err) {
+    const message = err instanceof ValidationError ? err.message : "Payload inválido.";
+    return jsonResponse(400, { error: message });
+  }
+
+  const hasSessionId = body.sessionId !== undefined && body.sessionId !== null && body.sessionId !== "";
+  let sessionId = null;
+  let writeTokenHash = null;
+
+  if (hasSessionId) {
+    if (!isValidSessionId(body.sessionId)) {
+      return jsonResponse(400, { error: "Identificador 'sessionId' inválido." });
+    }
+    if (!isValidWriteTokenFormat(body.writeToken)) {
+      return jsonResponse(403, {
+        error: "Se requiere un 'writeToken' válido para actualizar la sesión."
+      });
+    }
+    sessionId = body.sessionId;
+    writeTokenHash = hashWriteToken(body.writeToken);
   }
 
   const telemetrySummary = {
-    perfil_edad: body.perfil_edad || "pequenos",
-    companero: body.companero || "Bacon",
-    resumen: body.resumen,
-    por_habilidad: body.por_habilidad || {}
+    perfil_edad: validated.perfil_edad,
+    companero: validated.companero,
+    resumen: validated.resumen,
+    por_habilidad: validated.por_habilidad
   };
 
   try {
@@ -99,26 +131,39 @@ export async function handler(event) {
       };
     }
 
-    if (typeof body.sessionId === "string" && body.sessionId.trim()) {
-      await ddb
-        .send(
+    const generatedAt = new Date().toISOString();
+
+    if (sessionId && writeTokenHash) {
+      try {
+        await ddb.send(
           new UpdateCommand({
             TableName: TABLE_NAME,
-            Key: { sessionId: body.sessionId.trim() },
-            UpdateExpression: "SET bedrockGuidance = :g, analyzedAt = :t, bedrockModelId = :m",
+            Key: { sessionId },
+            ConditionExpression:
+              "attribute_exists(sessionId) AND writeTokenHash = :expectedHash",
+            UpdateExpression:
+              "SET bedrockGuidance = :g, analyzedAt = :t, bedrockModelId = :m",
             ExpressionAttributeValues: {
+              ":expectedHash": writeTokenHash,
               ":g": guidance,
-              ":t": new Date().toISOString(),
+              ":t": generatedAt,
               ":m": MODEL_ID
             }
           })
-        )
-        .catch((err) => console.warn("No se pudo adjuntar orientación a DynamoDB:", err.message));
+        );
+      } catch (ddbErr) {
+        if (ddbErr?.name === "ConditionalCheckFailedException") {
+          return jsonResponse(403, {
+            error: "Token de escritura inválido o sesión inexistente."
+          });
+        }
+        console.warn("No se pudo adjuntar orientación a DynamoDB:", ddbErr.message);
+      }
     }
 
     return jsonResponse(200, {
       modelId: MODEL_ID,
-      generatedAt: new Date().toISOString(),
+      generatedAt,
       guidance
     });
   } catch (error) {

@@ -1,7 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
-import { getHttpMethod, getRawPath, jsonResponse, parseJsonBody } from "../../lib/http.mjs";
+import {
+  getHttpMethod,
+  getRawPath,
+  jsonResponse,
+  MAX_BODY_BYTES,
+  parseJsonBody,
+  RequestBodyError
+} from "../../lib/http.mjs";
+import {
+  generateWriteToken,
+  hashWriteToken,
+  isValidSessionId,
+  validateSessionPayload,
+  ValidationError
+} from "../../lib/validation.mjs";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
   marshallOptions: { removeUndefinedValues: true }
@@ -15,13 +29,7 @@ export async function handler(event) {
   const rawPath = getRawPath(event);
 
   if (method === "GET" && rawPath.endsWith("/api/health")) {
-    return jsonResponse(200, {
-      status: "ok",
-      service: "LetraAmiga Serverless Backend",
-      stage: process.env.STAGE_NAME || "prod",
-      table: TABLE_NAME,
-      timestamp: new Date().toISOString()
-    });
+    return jsonResponse(200, { status: "ok" });
   }
 
   if (method === "POST") {
@@ -38,34 +46,31 @@ export async function handler(event) {
 async function handleCreateSession(event) {
   let body;
   try {
-    body = parseJsonBody(event);
-  } catch {
-    return jsonResponse(400, { error: "El cuerpo JSON no es válido." });
+    body = parseJsonBody(event, MAX_BODY_BYTES);
+  } catch (err) {
+    const status = err instanceof RequestBodyError ? err.statusCode : 400;
+    return jsonResponse(status, { error: err.message || "El cuerpo JSON no es válido." });
   }
 
-  if (!body || typeof body !== "object" || !body.resumen) {
-    return jsonResponse(400, {
-      error: "Payload incompleto: se esperaba el objeto 'resumen' del dossier."
-    });
+  let validated;
+  try {
+    validated = validateSessionPayload(body);
+  } catch (err) {
+    const message = err instanceof ValidationError ? err.message : "Payload inválido.";
+    return jsonResponse(400, { error: message });
   }
 
   const now = new Date();
-  const sessionId =
-    typeof body.sessionId === "string" && /^[a-zA-Z0-9_-]{6,64}$/.test(body.sessionId)
-      ? body.sessionId
-      : `la_${randomUUID()}`;
-
+  const sessionId = `la_${randomUUID()}`;
+  const writeToken = generateWriteToken();
+  const writeTokenHash = hashWriteToken(writeToken);
   const expiresAt = Math.floor(now.getTime() / 1000) + TTL_DAYS * 86400;
 
   const item = {
     sessionId,
-    app: body.app || "LetraAmiga",
+    writeTokenHash,
     createdAt: now.toISOString(),
-    fecha_iso: body.fecha_iso || now.toISOString(),
-    perfil_edad: body.perfil_edad || "pequenos",
-    companero: body.companero || "Bacon",
-    resumen: body.resumen,
-    por_habilidad: body.por_habilidad || {},
+    ...validated,
     expiresAt
   };
 
@@ -73,17 +78,21 @@ async function handleCreateSession(event) {
     await ddb.send(
       new PutCommand({
         TableName: TABLE_NAME,
-        Item: item
+        Item: item,
+        ConditionExpression: "attribute_not_exists(sessionId)"
       })
     );
 
     return jsonResponse(201, {
       saved: true,
       sessionId,
-      createdAt: item.createdAt,
-      table: TABLE_NAME
+      writeToken,
+      createdAt: item.createdAt
     });
   } catch (error) {
+    if (error?.name === "ConditionalCheckFailedException") {
+      return jsonResponse(409, { error: "Conflicto al generar identificador de sesión." });
+    }
     console.error("DynamoDB PutCommand error:", error);
     return jsonResponse(502, {
       error: "No fue posible guardar la sesión en Amazon DynamoDB."
@@ -93,8 +102,8 @@ async function handleCreateSession(event) {
 
 async function handleGetSession(event) {
   const sessionId = event?.pathParameters?.sessionId;
-  if (!sessionId) {
-    return jsonResponse(400, { error: "Falta el parámetro 'sessionId'." });
+  if (!isValidSessionId(sessionId)) {
+    return jsonResponse(400, { error: "Identificador 'sessionId' inválido." });
   }
 
   try {
@@ -109,7 +118,8 @@ async function handleGetSession(event) {
       return jsonResponse(404, { error: "Sesión no encontrada." });
     }
 
-    return jsonResponse(200, { session: result.Item });
+    const { writeTokenHash: _hiddenHash, ...safeSession } = result.Item;
+    return jsonResponse(200, { session: safeSession });
   } catch (error) {
     console.error("DynamoDB GetCommand error:", error);
     return jsonResponse(502, {

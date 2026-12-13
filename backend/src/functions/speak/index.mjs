@@ -1,10 +1,10 @@
 import { PollyClient, SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
-import { jsonResponse, parseJsonBody } from "../../lib/http.mjs";
+import { jsonResponse, MAX_BODY_BYTES, parseJsonBody, RequestBodyError } from "../../lib/http.mjs";
+import { resolveAllowedPhrase } from "../../lib/phrases.mjs";
 
 const polly = new PollyClient({});
 
 const ALLOWED_VOICES = new Set(["Mia", "Andres", "Lucia", "Sergio"]);
-const MAX_TEXT_LENGTH = 600;
 
 function escapeXml(text) {
   return String(text)
@@ -39,18 +39,19 @@ async function streamToBuffer(stream) {
 export async function handler(event) {
   let body;
   try {
-    body = parseJsonBody(event);
-  } catch {
-    return jsonResponse(400, { error: "El cuerpo JSON no es válido." });
+    body = parseJsonBody(event, MAX_BODY_BYTES);
+  } catch (err) {
+    const status = err instanceof RequestBodyError ? err.statusCode : 400;
+    return jsonResponse(status, { error: err.message || "El cuerpo JSON no es válido." });
   }
 
-  const text = String(body.text || "").trim();
-  if (!text) {
-    return jsonResponse(400, { error: "El campo 'text' es obligatorio." });
-  }
-  if (text.length > MAX_TEXT_LENGTH) {
+  const canonicalText = resolveAllowedPhrase({
+    phraseId: body.phraseId,
+    text: body.text
+  });
+  if (!canonicalText) {
     return jsonResponse(400, {
-      error: `El texto supera el límite permitido de ${MAX_TEXT_LENGTH} caracteres.`
+      error: "La frase solicitada no pertenece al catálogo permitido de LetraAmiga."
     });
   }
 
@@ -62,7 +63,7 @@ export async function handler(event) {
   try {
     const command = new SynthesizeSpeechCommand({
       TextType: "ssml",
-      Text: buildSsml(text, slow),
+      Text: buildSsml(canonicalText, slow),
       OutputFormat: "mp3",
       VoiceId: voiceId,
       Engine: engine
