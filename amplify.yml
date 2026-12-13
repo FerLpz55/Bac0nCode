@@ -1,11 +1,13 @@
 version: 1
-frontend:
-  phases:
-    build:
-      commands:
-        - test -f frontend/index.html
-        - '[ -z "$API_BASE_URL" ] || node scripts/amplify-build.mjs'
-  artifacts:
-    baseDirectory: frontend
-    files:
-      - '**/*'
+applications:
+  - appRoot: frontend
+    frontend:
+      phases:
+        build:
+          commands:
+            - test -f index.html
+            - '[ -z "$API_BASE_URL" ] || node ../scripts/amplify-build.mjs'
+      artifacts:
+        baseDirectory: .
+        files:
+          - '**/*'

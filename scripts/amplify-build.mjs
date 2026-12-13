@@ -8,7 +8,8 @@
 import fs from "fs";
 import path from "path";
 
-const FRONTEND_DIR = path.resolve(process.cwd(), "frontend");
+const cwd = process.cwd();
+const FRONTEND_DIR = path.basename(cwd) === "frontend" ? cwd : path.resolve(cwd, "frontend");
 const INDEX_PATH = path.join(FRONTEND_DIR, "index.html");
 const CONFIG_PATH = path.join(FRONTEND_DIR, "config.js");
 
