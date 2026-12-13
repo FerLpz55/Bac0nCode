@@ -369,30 +369,19 @@
             Este resumen orienta a familias y docentes y <strong>no sustituye una valoración clínica o psicopedagógica</strong>.
           </p>
 
-          <details class="aws-disclosure no-print">
-            <summary class="aws-summary">
-              <span>Integración AWS y datos de sesión (JSON)</span>
-              <span class="aws-summary-hint">Mostrar</span>
-            </summary>
-            <div class="aws-disclosure-body">
-              <div class="aws-toolbar">
-                <span class="micro-label" id="aws-sync-status">Modo local: configura API_BASE_URL en Amplify para activar DynamoDB, Polly y Bedrock.</span>
-                <div class="aws-toolbar-actions">
-                  <button type="button" class="btn btn-chip" id="btn-aws-save">
-                    <span id="aws-save-label">Guardar en DynamoDB</span>
-                  </button>
-                  <button type="button" class="btn btn-chip" id="btn-aws-analyze">
-                    <span id="aws-analyze-label">Orientación Bedrock</span>
-                  </button>
-                  <button type="button" class="btn btn-chip" id="btn-copy-json">
-                    <span class="btn-icon-inline" data-icon="copy"></span>
-                    <span id="copy-json-label">Copiar JSON</span>
-                  </button>
-                </div>
+          <div class="aws-disclosure no-print">
+            <div class="aws-toolbar">
+              <span class="micro-label" id="aws-sync-status">Modo local: configura API_BASE_URL en Amplify para activar DynamoDB, Polly y Bedrock.</span>
+              <div class="aws-toolbar-actions">
+                <button type="button" class="btn btn-chip" id="btn-aws-save">
+                  <span id="aws-save-label">Guardar en DynamoDB</span>
+                </button>
+                <button type="button" class="btn btn-chip" id="btn-aws-analyze">
+                  <span id="aws-analyze-label">Orientación Bedrock</span>
+                </button>
               </div>
-              <pre class="json-preview" id="report-json" tabindex="0" role="region" aria-label="Payload JSON para AWS"></pre>
             </div>
-          </details>
+          </div>
         </article>
       </section>
     </main>
