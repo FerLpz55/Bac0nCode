@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 .envrc
+frontend/config.local.js
 *.pem
 *.key
 *.p12

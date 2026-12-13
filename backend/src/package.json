@@ -1,0 +1,16 @@
+{
+  "name": "letra-amiga-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Funciones AWS Lambda (Node.js 20) para LetraAmiga: Polly, DynamoDB y Bedrock.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.750.0",
+    "@aws-sdk/client-dynamodb": "^3.750.0",
+    "@aws-sdk/client-polly": "^3.750.0",
+    "@aws-sdk/lib-dynamodb": "^3.750.0"
+  }
+}

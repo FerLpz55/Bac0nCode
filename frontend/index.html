@@ -350,6 +350,13 @@
             </section>
           </div>
 
+          <section class="dossier-section aws-bedrock-panel" id="aws-bedrock-panel" aria-labelledby="bedrock-heading" hidden>
+            <h2 class="dossier-heading" id="bedrock-heading">Orientación asistida (Amazon Bedrock)</h2>
+            <p class="lead-copy" id="aws-bedrock-summary"></p>
+            <ul class="editorial-list" id="aws-bedrock-list" role="list"></ul>
+            <p class="micro-label" id="aws-bedrock-activity"></p>
+          </section>
+
           <p class="dossier-disclaimer">
             <strong>Nota pedagógica:</strong> LetraAmiga acompaña la práctica fonológica mediante el juego libre de estrés.
             Este resumen orienta a familias y docentes y <strong>no sustituye una valoración clínica o psicopedagógica</strong>.
@@ -357,16 +364,24 @@
 
           <details class="aws-disclosure no-print">
             <summary class="aws-summary">
-              <span>Datos de sesión (JSON)</span>
+              <span>Integración AWS y datos de sesión (JSON)</span>
               <span class="aws-summary-hint">Mostrar</span>
             </summary>
             <div class="aws-disclosure-body">
               <div class="aws-toolbar">
-                <span class="micro-label">Registro estructurado para historial externo</span>
-                <button type="button" class="btn btn-chip" id="btn-copy-json">
-                  <span class="btn-icon-inline" data-icon="copy"></span>
-                  <span id="copy-json-label">Copiar JSON</span>
-                </button>
+                <span class="micro-label" id="aws-sync-status">Modo local: configura API_BASE_URL en Amplify para activar DynamoDB, Polly y Bedrock.</span>
+                <div class="aws-toolbar-actions">
+                  <button type="button" class="btn btn-chip" id="btn-aws-save">
+                    <span id="aws-save-label">Guardar en DynamoDB</span>
+                  </button>
+                  <button type="button" class="btn btn-chip" id="btn-aws-analyze">
+                    <span id="aws-analyze-label">Orientación Bedrock</span>
+                  </button>
+                  <button type="button" class="btn btn-chip" id="btn-copy-json">
+                    <span class="btn-icon-inline" data-icon="copy"></span>
+                    <span id="copy-json-label">Copiar JSON</span>
+                  </button>
+                </div>
               </div>
               <pre class="json-preview" id="report-json" tabindex="0" role="region" aria-label="Payload JSON para AWS"></pre>
             </div>
@@ -467,6 +482,8 @@
 
   <div class="confetti-layer" id="confetti-layer" aria-hidden="true"></div>
 
+  <script src="config.js"></script>
+  <script src="aws-api.js"></script>
   <script src="svgs.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>

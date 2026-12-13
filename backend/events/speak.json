@@ -1,0 +1,10 @@
+{
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/api/speak"
+    }
+  },
+  "rawPath": "/api/speak",
+  "body": "{\"text\":\"¿Qué palabra empieza con el sonido M, como manzana?\",\"slow\":true,\"voiceId\":\"Mia\"}"
+}

@@ -1,0 +1,206 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  LetraAmiga - Backend Serverless en AWS (API Gateway HTTP API, Lambda Node.js 20,
+  Amazon Polly SSML, Amazon DynamoDB y Amazon Bedrock Nova Lite).
+
+Parameters:
+  StageName:
+    Type: String
+    Default: prod
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Etapa de despliegue para API Gateway y recursos.
+
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: >
+      Origen CORS permitido (en producción restringir a tu URL de AWS Amplify,
+      por ejemplo https://main.dxxxxxxxxxxxx.amplifyapp.com).
+
+  PollyVoiceId:
+    Type: String
+    Default: Mia
+    AllowedValues:
+      - Mia
+      - Andres
+      - Lucia
+      - Sergio
+    Description: Voz neural de Amazon Polly en español.
+
+  BedrockModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: >
+      ID del modelo o inference profile de Amazon Bedrock
+      (ej. amazon.nova-lite-v1:0 o us.amazon.nova-lite-v1:0).
+
+  SessionsTableName:
+    Type: String
+    Default: LetraAmigaSesiones
+    Description: Nombre de la tabla DynamoDB para sesiones del cuaderno.
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Architectures:
+      - arm64
+    MemorySize: 256
+    Timeout: 15
+    CodeUri: src/
+    Environment:
+      Variables:
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+        STAGE_NAME: !Ref StageName
+
+Resources:
+  LetraAmigaApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref StageName
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowHeaders:
+          - Content-Type
+          - Accept
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        MaxAge: 86400
+
+  SessionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref SessionsTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: sessionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sessionId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  SpeakFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "letra-amiga-speak-${StageName}"
+      Description: Sintetiza voz amigable con dislexia mediante Amazon Polly (SSML).
+      Handler: functions/speak/index.handler
+      Environment:
+        Variables:
+          POLLY_VOICE_ID: !Ref PollyVoiceId
+          POLLY_ENGINE: neural
+          POLLY_NORMAL_RATE: "94%"
+          POLLY_SLOW_RATE: "76%"
+      Policies:
+        - Statement:
+            - Sid: AllowPollySynthesize
+              Effect: Allow
+              Action:
+                - polly:SynthesizeSpeech
+              Resource: "*"
+      Events:
+        SpeakPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref LetraAmigaApi
+            Path: /api/speak
+            Method: POST
+
+  SessionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "letra-amiga-sessions-${StageName}"
+      Description: Guarda y consulta sesiones de práctica fonológica en Amazon DynamoDB.
+      Handler: functions/sessions/index.handler
+      Environment:
+        Variables:
+          SESSIONS_TABLE: !Ref SessionsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SessionsTable
+      Events:
+        HealthGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref LetraAmigaApi
+            Path: /api/health
+            Method: GET
+        CreateSession:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref LetraAmigaApi
+            Path: /api/sessions
+            Method: POST
+        GetSession:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref LetraAmigaApi
+            Path: /api/sessions/{sessionId}
+            Method: GET
+
+  AnalyzeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "letra-amiga-analyze-${StageName}"
+      Description: Genera orientaciones pedagógicas para familia y aula usando Amazon Bedrock.
+      Handler: functions/analyze/index.handler
+      MemorySize: 512
+      Timeout: 30
+      Environment:
+        Variables:
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          SESSIONS_TABLE: !Ref SessionsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SessionsTable
+        - Statement:
+            - Sid: AllowBedrockNovaInvoke
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource:
+                - "arn:aws:bedrock:*::foundation-model/amazon.nova-*"
+                - "arn:aws:bedrock:*:*:inference-profile/us.amazon.nova-*"
+      Events:
+        AnalyzePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref LetraAmigaApi
+            Path: /api/analyze
+            Method: POST
+
+Outputs:
+  ApiBaseUrl:
+    Description: URL base del API Gateway (copia este valor en la variable API_BASE_URL de AWS Amplify).
+    Value: !Sub "https://${LetraAmigaApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+
+  HealthEndpoint:
+    Description: Endpoint de verificación rápida del backend.
+    Value: !Sub "https://${LetraAmigaApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/api/health"
+
+  SpeakEndpoint:
+    Description: Endpoint de síntesis de voz con Amazon Polly.
+    Value: !Sub "https://${LetraAmigaApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/api/speak"
+
+  SessionsEndpoint:
+    Description: Endpoint para persistir sesiones en DynamoDB.
+    Value: !Sub "https://${LetraAmigaApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/api/sessions"
+
+  AnalyzeEndpoint:
+    Description: Endpoint de orientación pedagógica con Amazon Bedrock.
+    Value: !Sub "https://${LetraAmigaApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}/api/analyze"
+
+  SessionsTableName:
+    Description: Tabla de Amazon DynamoDB creada para el historial de sesiones.
+    Value: !Ref SessionsTable

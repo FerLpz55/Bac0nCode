@@ -1,0 +1,10 @@
+{
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/api/analyze"
+    }
+  },
+  "rawPath": "/api/analyze",
+  "body": "{\"perfil_edad\":\"grandes\",\"companero\":\"Bacon\",\"resumen\":{\"retos_completados\":10,\"aciertos_primer_intento\":8,\"precision_pct\":80,\"tiempo_promedio_seg\":9.4,\"audios_normales\":11,\"audios_despacito\":5,\"pistas_usadas\":2},\"por_habilidad\":{\"letras_espejo\":{\"completed\":5,\"firstTry\":3,\"errors\":[\"b / d\"]},\"ordenar_silabas\":{\"completed\":5,\"firstTry\":5,\"errors\":[]}}}"
+}

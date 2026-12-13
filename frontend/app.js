@@ -62,6 +62,13 @@ let petReturnView = "profile";
 let profileReturnView = "welcome";
 let resetConfirmPending = false;
 let resetConfirmTimer = null;
+let currentAudioPlayer = null;
+let speakRequestSeq = 0;
+let preferredSpanishVoice = null;
+let pendingVoiceFallbackTimer = null;
+let pendingVoicesChangedHandler = null;
+let lastAwsPayload = null;
+let lastSavedSessionId = null;
 
 function cloneData(value) {
   return typeof structuredClone === "function"
@@ -188,14 +195,169 @@ function hydrateStaticSVGs() {
   });
 }
 
+const FEMALE_ES_VOICE_PATTERN =
+  /\b(female|mujer|femenin\w*|paulina|dalia|sabina|angelica|monica|helena|laura|elvira|paloma|marisol|jimena|soledad|francisca|valeria|luciana|elena|catalina|salome|camila|andrea|paola|lucia|lupe|mia|penelope|conchita|google espanol)\b|es-(?:mx|us)-x-sfb|es-es-x-ee[ae]/i;
+
+const MALE_ES_VOICE_PATTERN =
+  /\b(male|hombre|masculin\w*|jorge|juan|diego|carlos|raul|pablo|alvaro|alonso|tomas|andres|enrique|sergio|miguel|dario|gerardo|rodrigo|emilio|santiago|reed|eddy|grandpa|rocko)\b/i;
+
+function scoreSpanishVoice(voice) {
+  const lang = String(voice?.lang || "").replace("_", "-").toLowerCase();
+  if (!(lang === "es" || lang.startsWith("es-"))) {
+    return -Infinity;
+  }
+
+  let score = 0;
+  if (lang === "es-mx") {
+    score += 45;
+  } else if (lang === "es-419" || lang === "es-us") {
+    score += 30;
+  } else if (lang.startsWith("es-")) {
+    score += 20;
+  } else {
+    score += 15;
+  }
+
+  const descriptor = `${voice?.name || ""} ${voice?.voiceURI || ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (FEMALE_ES_VOICE_PATTERN.test(descriptor)) {
+    score += 100;
+  } else if (MALE_ES_VOICE_PATTERN.test(descriptor)) {
+    score -= 100;
+  }
+
+  if (/\b(natural|neural|online|premium|enhanced|google)\b/i.test(descriptor)) {
+    score += 10;
+  }
+  if (voice?.default) {
+    score += 3;
+  }
+
+  return score;
+}
+
+function selectPreferredSpanishVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!Array.isArray(voices) || voices.length === 0) {
+    return preferredSpanishVoice;
+  }
+
+  let bestVoice = null;
+  let bestScore = -Infinity;
+  voices.forEach((voice) => {
+    const score = scoreSpanishVoice(voice);
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  });
+
+  preferredSpanishVoice = bestVoice;
+  return preferredSpanishVoice;
+}
+
+function handleVoicesChanged() {
+  selectPreferredSpanishVoice();
+  if (typeof pendingVoicesChangedHandler === "function") {
+    const runPending = pendingVoicesChangedHandler;
+    pendingVoicesChangedHandler = null;
+    runPending();
+  }
+}
+
+function initBrowserVoices() {
+  if (!("speechSynthesis" in window)) return;
+  selectPreferredSpanishVoice();
+  window.speechSynthesis.onvoiceschanged = handleVoicesChanged;
+}
+
+function stopSpeaking() {
+  speakRequestSeq += 1;
+  clearTimeout(pendingVoiceFallbackTimer);
+  pendingVoiceFallbackTimer = null;
+  pendingVoicesChangedHandler = null;
+  if (currentAudioPlayer) {
+    currentAudioPlayer.pause();
+    currentAudioPlayer.src = "";
+    currentAudioPlayer = null;
+  }
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function speakWithBrowser(text, slow = false, requestId = speakRequestSeq) {
+  if (!("speechSynthesis" in window)) return;
+
+  const dispatchUtterance = () => {
+    clearTimeout(pendingVoiceFallbackTimer);
+    pendingVoiceFallbackTimer = null;
+    pendingVoicesChangedHandler = null;
+
+    if (requestId !== speakRequestSeq || state.settings.mute) return;
+
+    const voice = selectPreferredSpanishVoice();
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    if (voice) {
+      utter.voice = voice;
+    }
+    utter.lang = voice?.lang || "es-MX";
+    utter.rate = slow ? 0.68 : 0.92;
+    utter.pitch = 1.04;
+    window.speechSynthesis.speak(utter);
+  };
+
+  if (window.speechSynthesis.getVoices().length > 0) {
+    dispatchUtterance();
+    return;
+  }
+
+  pendingVoicesChangedHandler = dispatchUtterance;
+  window.speechSynthesis.onvoiceschanged = handleVoicesChanged;
+  clearTimeout(pendingVoiceFallbackTimer);
+  pendingVoiceFallbackTimer = setTimeout(dispatchUtterance, 250);
+}
+
 function speak(text, slow = false) {
-  if (state.settings.mute || !("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "es-MX";
-  utter.rate = slow ? 0.68 : 0.92;
-  utter.pitch = 1.04;
-  window.speechSynthesis.speak(utter);
+  if (state.settings.mute) return;
+  const cleanText = String(text || "").trim();
+  if (!cleanText) return;
+
+  stopSpeaking();
+  const requestId = speakRequestSeq;
+
+  if (
+    typeof LetraAmigaAWS !== "undefined" &&
+    LetraAmigaAWS.isConfigured() &&
+    window.LETRA_AMIGA_CONFIG?.usePolly !== false
+  ) {
+    LetraAmigaAWS.synthesizeSpeech(cleanText, slow)
+      .then((result) => {
+        if (requestId !== speakRequestSeq || state.settings.mute) return;
+        if (!result?.audioUrl) {
+          speakWithBrowser(cleanText, slow, requestId);
+          return;
+        }
+        const audio = new Audio(result.audioUrl);
+        currentAudioPlayer = audio;
+        audio.play().catch(() => {
+          if (requestId === speakRequestSeq && !state.settings.mute) {
+            speakWithBrowser(cleanText, slow, requestId);
+          }
+        });
+      })
+      .catch(() => {
+        if (requestId === speakRequestSeq && !state.settings.mute) {
+          speakWithBrowser(cleanText, slow, requestId);
+        }
+      });
+    return;
+  }
+
+  speakWithBrowser(cleanText, slow, requestId);
 }
 
 function getPet(idOverride = null) {
@@ -877,7 +1039,40 @@ function renderReport() {
     }
   };
 
+  lastAwsPayload = awsPayload;
   document.getElementById("report-json").textContent = JSON.stringify(awsPayload, null, 2);
+
+  const awsStatusEl = document.getElementById("aws-sync-status");
+  if (awsStatusEl) {
+    const awsReady = typeof LetraAmigaAWS !== "undefined" && LetraAmigaAWS.isConfigured();
+    awsStatusEl.textContent = awsReady
+      ? `Conectado a AWS (${LetraAmigaAWS.getBaseUrl()})`
+      : "Modo local: configura API_BASE_URL en Amplify para activar DynamoDB, Polly y Bedrock.";
+  }
+}
+
+function renderBedrockGuidance(guidance) {
+  const panel = document.getElementById("aws-bedrock-panel");
+  const summaryEl = document.getElementById("aws-bedrock-summary");
+  const listEl = document.getElementById("aws-bedrock-list");
+  const activityEl = document.getElementById("aws-bedrock-activity");
+  if (!panel || !guidance) return;
+
+  summaryEl.textContent = guidance.summary || "";
+  listEl.innerHTML = "";
+  const items = [
+    ...(Array.isArray(guidance.strengths) ? guidance.strengths : []),
+    ...(Array.isArray(guidance.suggestions) ? guidance.suggestions : [])
+  ];
+  items.forEach((entry) => {
+    const li = document.createElement("li");
+    li.textContent = String(entry);
+    listEl.appendChild(li);
+  });
+  activityEl.textContent = guidance.homeActivity
+    ? `Actividad sugerida sin pantallas: ${guidance.homeActivity}`
+    : "";
+  panel.hidden = false;
 }
 
 function setupSettingsDialog() {
@@ -938,7 +1133,7 @@ function bindEvents() {
   });
 
   document.getElementById("btn-back").addEventListener("click", () => {
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     if (["game", "wardrobe", "report", "round-complete"].includes(currentView)) {
       showView("hub");
     } else if (currentView === "pet") {
@@ -952,7 +1147,7 @@ function bindEvents() {
     tab.addEventListener("click", () => {
       const target = tab.dataset.nav;
       if (target && target !== currentView) {
-        window.speechSynthesis?.cancel();
+        stopSpeaking();
         showView(target);
       }
     });
@@ -1020,6 +1215,55 @@ function bindEvents() {
 
   document.getElementById("btn-print-report").addEventListener("click", () => window.print());
 
+  document.getElementById("btn-aws-save")?.addEventListener("click", async () => {
+    const statusEl = document.getElementById("aws-sync-status");
+    const label = document.getElementById("aws-save-label");
+    if (typeof LetraAmigaAWS === "undefined" || !LetraAmigaAWS.isConfigured()) {
+      statusEl.textContent = "Configura API_BASE_URL en frontend/config.js o AWS Amplify para guardar en DynamoDB.";
+      return;
+    }
+    if (!lastAwsPayload) return;
+    label.textContent = "Guardando…";
+    try {
+      const res = await LetraAmigaAWS.saveSession(lastAwsPayload);
+      lastSavedSessionId = res.sessionId || null;
+      label.textContent = "Guardado";
+      statusEl.textContent = `Sesión guardada en DynamoDB (${res.sessionId}).`;
+    } catch (err) {
+      label.textContent = "Error al guardar";
+      statusEl.textContent = `No se pudo guardar en DynamoDB: ${err.message}`;
+    }
+    setTimeout(() => {
+      label.textContent = "Guardar en DynamoDB";
+    }, 2200);
+  });
+
+  document.getElementById("btn-aws-analyze")?.addEventListener("click", async () => {
+    const statusEl = document.getElementById("aws-sync-status");
+    const label = document.getElementById("aws-analyze-label");
+    if (typeof LetraAmigaAWS === "undefined" || !LetraAmigaAWS.isConfigured()) {
+      statusEl.textContent = "Configura API_BASE_URL en frontend/config.js o AWS Amplify para consultar Amazon Bedrock.";
+      return;
+    }
+    if (!lastAwsPayload) return;
+    label.textContent = "Analizando…";
+    try {
+      const payload = lastSavedSessionId
+        ? { ...lastAwsPayload, sessionId: lastSavedSessionId }
+        : lastAwsPayload;
+      const res = await LetraAmigaAWS.analyzeDossier(payload);
+      renderBedrockGuidance(res.guidance);
+      label.textContent = "Actualizado";
+      statusEl.textContent = `Orientación generada con ${res.modelId || "Amazon Bedrock"}.`;
+    } catch (err) {
+      label.textContent = "Error Bedrock";
+      statusEl.textContent = `No se pudo consultar Bedrock: ${err.message}`;
+    }
+    setTimeout(() => {
+      label.textContent = "Orientación Bedrock";
+    }, 2200);
+  });
+
   document.getElementById("btn-copy-json").addEventListener("click", async () => {
     const text = document.getElementById("report-json").textContent;
     const label = document.getElementById("copy-json-label");
@@ -1064,8 +1308,8 @@ function bindEvents() {
 
   document.getElementById("toggle-mute").addEventListener("change", (e) => {
     state.settings.mute = e.target.checked;
-    if (e.target.checked && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+    if (e.target.checked) {
+      stopSpeaking();
     }
     saveState();
   });
@@ -1114,6 +1358,7 @@ function bindEvents() {
 }
 
 hydrateStaticSVGs();
+initBrowserVoices();
 applySettings();
 bindEvents();
 showView(state.ageGroup ? "hub" : "welcome", { initial: true });
