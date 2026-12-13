@@ -3,10 +3,9 @@ frontend:
   phases:
     build:
       commands:
-        - node scripts/amplify-build.mjs
+        - test -f frontend/index.html
+        - '[ -z "$API_BASE_URL" ] || node scripts/amplify-build.mjs'
   artifacts:
     baseDirectory: frontend
     files:
       - '**/*'
-  cache:
-    paths: []

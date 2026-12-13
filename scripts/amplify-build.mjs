@@ -5,8 +5,8 @@
  * in Amplify environment variables, generates frontend/config.js cleanly
  * without fragile inline shell/YAML quoting.
  */
-import fs from "node:fs";
-import path from "node:path";
+import fs from "fs";
+import path from "path";
 
 const FRONTEND_DIR = path.resolve(process.cwd(), "frontend");
 const INDEX_PATH = path.join(FRONTEND_DIR, "index.html");
