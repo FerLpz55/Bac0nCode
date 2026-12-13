@@ -1,0 +1,69 @@
+name: Deploy Frontend to AWS Amplify Gen 3
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - "amplify.jsonc"
+      - ".github/workflows/deploy-amplify.yml"
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install and build static frontend
+        working-directory: frontend
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          POLLY_VOICE_ID: ${{ vars.POLLY_VOICE_ID }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check AWS credentials
+        id: aws-check
+        env:
+          HAS_KEY: ${{ secrets.AWS_ACCESS_KEY_ID != '' }}
+          HAS_SECRET: ${{ secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ] && [ "$HAS_SECRET" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY no configurados en GitHub Secrets: omitiendo deploy automático."
+          fi
+
+      - name: Configure AWS credentials
+        if: steps.aws-check.outputs.enabled == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-2' }}
+
+      - name: Deploy prebuilt dist to Amplify Gen 3
+        if: steps.aws-check.outputs.enabled == 'true'
+        env:
+          AMPLIFY_APP: ${{ vars.AMPLIFY_APP_NAME || 'bacon' }}
+          AMPLIFY_ENV: ${{ vars.AMPLIFY_ENV || 'production' }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'us-east-2' }}
+        run: |
+          aws amplifygen3 deploy \
+            --app "$AMPLIFY_APP" \
+            --env "$AMPLIFY_ENV" \
+            --prebuilt frontend/dist \
+            --yes \
+            --region "$AWS_REGION"
