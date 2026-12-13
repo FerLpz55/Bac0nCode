@@ -1,0 +1,9 @@
+{
+  "name": "letra-amiga",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LetraAmiga static web app",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

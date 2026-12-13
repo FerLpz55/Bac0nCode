@@ -3,11 +3,13 @@ applications:
   - appRoot: frontend
     frontend:
       phases:
+        preBuild:
+          commands:
+            - npm ci
         build:
           commands:
-            - test -f index.html
-            - '[ -z "$API_BASE_URL" ] || node ../scripts/amplify-build.mjs'
+            - npm run build
       artifacts:
-        baseDirectory: .
+        baseDirectory: dist
         files:
           - '**/*'
