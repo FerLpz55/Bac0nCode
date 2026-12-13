@@ -1040,7 +1040,6 @@ function renderReport() {
   };
 
   lastAwsPayload = awsPayload;
-  document.getElementById("report-json").textContent = JSON.stringify(awsPayload, null, 2);
 
   const awsStatusEl = document.getElementById("aws-sync-status");
   if (awsStatusEl) {
@@ -1262,31 +1261,6 @@ function bindEvents() {
     setTimeout(() => {
       label.textContent = "Orientación Bedrock";
     }, 2200);
-  });
-
-  document.getElementById("btn-copy-json").addEventListener("click", async () => {
-    const text = document.getElementById("report-json").textContent;
-    const label = document.getElementById("copy-json-label");
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand("copy");
-        area.remove();
-      }
-      label.textContent = "Copiado";
-    } catch {
-      label.textContent = "No se pudo copiar";
-    }
-    setTimeout(() => {
-      label.textContent = "Copiar JSON";
-    }, 1600);
   });
 
   setupSettingsDialog();
